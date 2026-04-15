@@ -1,0 +1,19 @@
+{
+  "name": "ae-assist-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "install:all": "npm install --workspaces",
+    "lint": "echo \"TODO: add linting\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
