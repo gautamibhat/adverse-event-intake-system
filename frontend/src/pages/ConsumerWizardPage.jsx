@@ -1,81 +1,157 @@
 import { useEffect, useMemo, useState } from 'react';
 import MultiStepIntakeForm from '../components/MultiStepIntakeForm.jsx';
-import { createDraftCase, saveDraftCase, submitCase } from '../api/caseApi.js';
+import {
+  getAeCaseFormConfig,
+  createAndSaveDraftCase,
+  updateDraftCase,
+  submitCase
+} from '../api/caseApi.js';
 
-const initialModel = {
-  reporter: {
-    type: 'patient',
-    email: '',
-    phone: '',
-    countryCode: 'US'
-  },
-  patient: {
-    identifierToken: '',
-    ageValue: '',
-    ageGroup: '',
-    sex: 'unknown',
-    countryCode: 'US'
-  },
-  products: [{ role: 'suspect', name: '', doseText: '', route: '', indication: '' }],
-  events: [{ descriptionVerbatim: '', onsetDate: '', onsetPrecision: 'unknown', deathFlag: false }],
-  consent: { privacyAck: false, truthDeclaration: false }
-};
+function getEmptyValue(field) {
+  if (field.dataType === 'boolean') return null;
+  return '';
+}
+
+function setValueByConfigPath(target, configPath, value) {
+  const parts = configPath.split('.');
+  let current = target;
+
+  parts.forEach((rawPart, index) => {
+    const isArray = rawPart.endsWith('[]');
+    const part = rawPart.replace('[]', '');
+    const isLast = index === parts.length - 1;
+
+    if (isArray) {
+      if (!Array.isArray(current[part])) {
+        current[part] = [{}];
+      }
+
+      current = current[part][0];
+      return;
+    }
+
+    if (isLast) {
+      current[part] = value;
+      return;
+    }
+
+    if (!current[part]) {
+      current[part] = {};
+    }
+
+    current = current[part];
+  });
+}
+
+function buildInitialValuesFromConfig(config) {
+  const initialValues = {};
+
+  config.sections.forEach((section) => {
+    section.fields.forEach((field) => {
+      setValueByConfigPath(
+        initialValues,
+        field.path,
+        getEmptyValue(field)
+      );
+
+      if (field.dateFormatField) {
+        const pathParts = field.path.split('.');
+        pathParts.pop();
+
+        const dateFormatPath = [
+          ...pathParts,
+          field.dateFormatField
+        ].join('.');
+
+        setValueByConfigPath(initialValues, dateFormatPath, '');
+      }
+    });
+  });
+
+  return initialValues;
+}
 
 export default function ConsumerWizardPage() {
-  const [caseId, setCaseId] = useState('');
   const [caseNumber, setCaseNumber] = useState('');
   const [status, setStatus] = useState('incomplete');
+
+  const [formConfig, setFormConfig] = useState(null);
+  const [initialValues, setInitialValues] = useState(null);
+
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    async function initDraft() {
+    async function initPage() {
       setPending(true);
+      setError('');
+
       try {
-        const draft = await createDraftCase();
-        setCaseId(draft._id);
-        setCaseNumber(draft.caseNumber);
-        setStatus(draft.status);
+        const config = await getAeCaseFormConfig();
+
+        setFormConfig(config);
+        setInitialValues(buildInitialValuesFromConfig(config));
       } catch (err) {
-        setError(err.response?.data?.message || 'Unable to create draft case.');
+        setError(
+          err.response?.data?.message ||
+            'Unable to load form configuration.'
+        );
       } finally {
         setPending(false);
       }
     }
 
-    initDraft();
+    initPage();
   }, []);
 
   const heading = useMemo(() => {
-    if (!caseNumber) return 'Creating your draft case...';
+    if (!caseNumber) return 'New adverse event case';
     return `Case ${caseNumber}`;
   }, [caseNumber]);
 
   async function handleSaveDraft(values) {
-    if (!caseId) return;
     setPending(true);
     setError('');
+
     try {
-      const saved = await saveDraftCase(caseId, values);
-      setStatus(saved.status);
+      let saved;
+
+      if (caseNumber) {
+        saved = await updateDraftCase(caseNumber, values);
+      } else {
+        saved = await createAndSaveDraftCase(values);
+        setCaseNumber(saved.casenumber);
+      }
+
+      setStatus(saved.status || 'draft');
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save draft');
+      setError(err.response?.data?.message || 'Failed to save draft.');
     } finally {
       setPending(false);
     }
   }
 
   async function handleSubmit(values) {
-    if (!caseId) return;
     setPending(true);
     setError('');
 
     try {
-      await saveDraftCase(caseId, values);
-      const submitted = await submitCase(caseId);
-      setStatus(submitted.status);
+      let activeCaseNumber = caseNumber;
+
+      if (!activeCaseNumber) {
+        const saved = await createAndSaveDraftCase(values);
+
+        activeCaseNumber = saved.casenumber;
+        setCaseNumber(saved.casenumber);
+        setStatus(saved.status || 'draft');
+      } else {
+        await updateDraftCase(activeCaseNumber, values);
+      }
+
+      const submitted = await submitCase(activeCaseNumber);
+      setStatus(submitted.status || 'submitted');
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to submit case');
+      setError(err.response?.data?.message || 'Failed to submit case.');
     } finally {
       setPending(false);
     }
@@ -85,24 +161,33 @@ export default function ConsumerWizardPage() {
     <div className="stack">
       <section className="card">
         <h2>{heading}</h2>
+
         <p>
           Status: <strong>{status}</strong>
         </p>
+
         <p>
-          This starter flow intentionally captures only core sections (reporter, patient, suspect product, event, consent). TODO:
-          add other PRD sections progressively.
+          This form is rendered dynamically from backend configuration.
+          A draft is created only when you save or submit the case.
         </p>
       </section>
 
       {error ? <p className="error">{error}</p> : null}
 
-      <MultiStepIntakeForm
-        initialValues={initialModel}
-        pending={pending}
-        caseStatus={status}
-        onSaveDraft={handleSaveDraft}
-        onSubmitCase={handleSubmit}
-      />
+      {!formConfig || !initialValues ? (
+        <section className="card">
+          <p>Loading form...</p>
+        </section>
+      ) : (
+        <MultiStepIntakeForm
+          config={formConfig}
+          initialValues={initialValues}
+          pending={pending}
+          caseStatus={status}
+          onSaveDraft={handleSaveDraft}
+          onSubmitCase={handleSubmit}
+        />
+      )}
     </div>
   );
 }

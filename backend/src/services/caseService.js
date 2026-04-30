@@ -1,75 +1,368 @@
 import { randomUUID } from 'crypto';
 import { Case } from '../models/Case.js';
 import { AppError } from '../utils/appError.js';
-import { evaluateCaseFlags } from './caseStatusService.js';
 import { writeAuditLog } from './auditService.js';
+import { validateCaseForSubmission } from './caseValidationService.js';
+import { evaluateCaseFlags } from './caseStatusService.js';
+import { CASE_STATUS_MAP } from '../constants/referenceData.js';
 
-export async function createDraftCase() {
+const CASE_WRITABLE_SECTIONS = [
+  'safetyreport',
+  'primarysource',
+  'patient',
+  'patientmedicalhistory',
+  'patientpastdrugtherapy',
+  'patientdeath',
+  'parent',
+  'reaction',
+  'drugs',
+  'test',
+  'summary',
+  'attachments',
+  'consent'
+];
+
+const SYSTEM_FIELDS = new Set([
+  '_id',
+  'id',
+  '__v',
+  'uuid',
+  'casenumber',
+  'status',
+  'auditTrail',
+  'createdAt',
+  'updatedAt'
+]);
+
+function generateCaseNumber() {
+  return `AE-${new Date().getFullYear()}-${randomUUID()
+    .slice(0, 8)
+    .toUpperCase()}`;
+}
+
+async function createDraftCase() {
   const draft = await Case.create({
-    caseNumber: `AE-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`,
-    products: [{ role: 'suspect', name: '' }],
-    events: [{ descriptionVerbatim: '' }]
+    casenumber: generateCaseNumber(),
+
+    status: CASE_STATUS_MAP.INCOMPLETE,
+
+    safetyreport: {},
+
+    primarysource: [],
+
+    patient: {},
+
+    patientmedicalhistory: [],
+
+    patientpastdrugtherapy: [],
+
+    patientdeath: {},
+
+    parent: {},
+
+    reaction: [],
+
+    drugs: [],
+
+    test: [],
+
+    summary: {},
+
+    attachments: [],
+
+    consent: {}
   });
 
   await writeAuditLog({
     caseId: draft._id,
     actorRole: 'consumer',
-    action: 'draft_created'
+    action: 'incomplete',
+    metadata: {
+      casenumber: draft.casenumber,
+      status: draft.status
+    }
   });
 
   return draft;
 }
 
-export async function saveDraftIntake(caseId, payload) {
-  const caseDoc = await Case.findById(caseId);
-  if (!caseDoc) throw new AppError('Case not found', 404);
+export async function saveDraftIntake(payload = {}) {
+  var caseDoc = await createDraftCase();
 
-  caseDoc.reporter = { ...caseDoc.reporter.toObject(), ...payload.reporter };
-  caseDoc.patient = { ...caseDoc.patient.toObject(), ...payload.patient };
-  caseDoc.products = payload.products?.length ? payload.products : caseDoc.products;
-  caseDoc.events = payload.events?.length ? payload.events : caseDoc.events;
-  caseDoc.consent = { ...caseDoc.consent.toObject(), ...payload.consent };
+  if (!caseDoc) {
+    throw new AppError('Failed to create draft case', 500);
+  }
 
-  Object.assign(caseDoc, evaluateCaseFlags(caseDoc));
+  caseDoc = updateCaseWithPayload(caseDoc, payload);
+
   await caseDoc.save();
 
   await writeAuditLog({
     caseId: caseDoc._id,
     actorRole: 'consumer',
     action: 'draft_saved',
-    metadata: { status: caseDoc.status }
+    metadata: {
+      status: caseDoc.status
+    }
   });
 
   return caseDoc;
 }
 
-export async function submitCase(caseId) {
-  const caseDoc = await Case.findById(caseId);
-  if (!caseDoc) throw new AppError('Case not found', 404);
+export async function updateSavedDraft(caseId = '', payload = {}) {
+  var caseDoc = await Case.findOne({ casenumber: caseId });
 
-  Object.assign(caseDoc, evaluateCaseFlags(caseDoc));
-
-  if (!caseDoc.minValid) {
-    throw new AppError('Cannot submit: case is missing minimum valid elements', 400, {
-      requiredElements: ['identifiable patient', 'identifiable reporter', 'suspect product', 'adverse event or death report']
-    });
+  if (!caseDoc) {
+    throw new AppError('Case not found', 404);
   }
 
-  caseDoc.submittedAt = new Date();
+  caseDoc = updateCaseWithPayload(caseDoc, payload);
+
+  await caseDoc.save();
+
+  await writeAuditLog({
+    caseId: caseDoc._id,
+    actorRole: 'consumer',
+    action: 'draft_saved',
+    metadata: {
+      status: caseDoc.status
+    }
+  });
+
+  return caseDoc;
+}
+
+export async function submitCase(caseId = '', payload = {}) {
+  let caseDoc;
+
+  if (caseId) {
+    caseDoc = await Case.findOne({ casenumber: caseId });
+
+    if (!caseDoc) {
+      throw new AppError('Case not found', 404);
+    }
+
+  } else {
+    caseDoc = await createDraftCase();
+
+    if (!caseDoc) {
+      throw new AppError('Failed to create draft case', 500);
+    }
+  }
+
+  caseDoc = updateCaseWithPayload(caseDoc, payload);
+
+  if (caseDoc.status === CASE_STATUS_MAP.SUBMITTED) {
+    return caseDoc;
+  }
+
+  const minimumValidity = validateCaseForSubmission(caseDoc);
+
+  if (!minimumValidity.isValid) {
+    throw new AppError(
+      'Cannot submit: case is missing minimum valid elements',
+      400
+    );
+  }
+
+  caseDoc.status = CASE_STATUS_MAP.SUBMITTED;
+
   await caseDoc.save();
 
   await writeAuditLog({
     caseId: caseDoc._id,
     actorRole: 'consumer',
     action: 'case_submitted',
-    metadata: { status: caseDoc.status }
+    metadata: {
+      status: caseDoc.status
+    }
   });
 
   return caseDoc;
 }
 
 export async function getCaseById(caseId) {
-  const caseDoc = await Case.findById(caseId).lean();
-  if (!caseDoc) throw new AppError('Case not found', 404);
+  const caseDoc = await Case.findOne({ casenumber: caseId });
+
+  if (!caseDoc) {
+    throw new AppError('Case not found', 404);
+  }
+
   return caseDoc;
+}
+
+function updateCaseWithPayload(caseDoc, payload) {
+
+  const sanitizedPayload = sanitizeCasePayload(payload);
+
+  for (const section of CASE_WRITABLE_SECTIONS) {
+    if (!Object.prototype.hasOwnProperty.call(sanitizedPayload, section)) {
+      continue;
+    }
+
+    const schemaPath = Case.schema.path(section);
+
+    if (!schemaPath) {
+      continue;
+    }
+
+    if (isDocumentArraySchema(schemaPath)) {
+      caseDoc.set(section, sanitizedPayload[section]);
+    } else {
+      const currentSectionValue = toPlainObject(caseDoc.get(section));
+      const nextSectionValue = {
+        ...currentSectionValue,
+        ...sanitizedPayload[section]
+      };
+
+      caseDoc.set(section, nextSectionValue);
+    }
+  }
+  caseDoc.status = evaluateCaseFlags(caseDoc).status;
+
+  return caseDoc;
+}
+
+function sanitizeCasePayload(payload) {
+  const sanitized = {};
+
+  for (const section of CASE_WRITABLE_SECTIONS) {
+    if (!Object.prototype.hasOwnProperty.call(payload, section)) {
+      continue;
+    }
+
+    const schemaPath = Case.schema.path(section);
+
+    if (!schemaPath) {
+      continue;
+    }
+
+    sanitized[section] = sanitizeValueBySchema(payload[section], schemaPath);
+  }
+
+  return sanitized;
+}
+
+function sanitizeValueBySchema(value, schemaType) {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (isDocumentArraySchema(schemaType)) {
+    if (!Array.isArray(value)) {
+      return [];
+    }
+
+    return value
+      .filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+      .map((item) => sanitizeObjectBySchema(item, schemaType.schema));
+  }
+
+  if (schemaType.schema) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return {};
+    }
+
+    return sanitizeObjectBySchema(value, schemaType.schema);
+  }
+
+  return normalizeScalarValue(value, schemaType);
+}
+
+function sanitizeObjectBySchema(source, schema) {
+  const output = {};
+
+  schema.eachPath((fieldName, fieldSchemaType) => {
+    if (SYSTEM_FIELDS.has(fieldName)) {
+      return;
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(source, fieldName)) {
+      return;
+    }
+
+    const sanitizedValue = sanitizeValueBySchema(
+      source[fieldName],
+      fieldSchemaType
+    );
+
+    if (sanitizedValue !== undefined) {
+      output[fieldName] = sanitizedValue;
+    }
+  });
+
+  return output;
+}
+
+function normalizeScalarValue(value, schemaType) {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  switch (schemaType.instance) {
+    case 'String':
+      if (value === '' || value === null) {
+        // return schemaType.enumValues?.length ? null : '';
+        return null;
+      }
+      return String(value);
+
+    case 'Number': {
+      if (value === '' || value === null) {
+        return null;
+      }
+
+      const numberValue = Number(value);
+
+      return Number.isFinite(numberValue) ? numberValue : null;
+    }
+
+    case 'Boolean':
+      if (value === 'true') {
+        return true;
+      }
+
+      if (value === 'false') {
+        return false;
+      }
+
+      return Boolean(value);
+
+    case 'Date':
+      if (value === '' || value === null) {
+        return null;
+      }
+
+      return value;
+
+    case 'ObjectID':
+    case 'ObjectId':
+      return value || null;
+
+    default:
+      return value;
+  }
+}
+
+function isDocumentArraySchema(schemaType) {
+  return Boolean(
+    schemaType?.$isMongooseDocumentArray ||
+    (schemaType?.instance === 'Array' && schemaType?.schema)
+  );
+}
+
+function toPlainObject(value) {
+  if (!value) {
+    return {};
+  }
+
+  if (typeof value.toObject === 'function') {
+    return value.toObject();
+  }
+
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    return value;
+  }
+
+  return {};
 }

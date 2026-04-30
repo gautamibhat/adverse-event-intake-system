@@ -99,10 +99,10 @@ AE Assist is a **consumer-first adverse event intake starter application**. This
 
 ## Minimal API endpoints
 
-- `POST /api/v1/cases/draft` → create draft case
-- `PUT /api/v1/cases/:caseId/intake` → save intake sections
-- `POST /api/v1/cases/:caseId/submit` → submit case
-- `GET /api/v1/cases/:caseId` → fetch case
+- `POST /cases/draft` → create draft case
+- `PUT /cases/:caseId/intake` → save intake sections
+- `POST /cases/:caseId/submit` → submit case
+- `GET /cases/:caseId` → fetch case
 
 Use header `x-user-role` (`consumer`, `reviewer`, `admin`) for placeholder role checks.
 

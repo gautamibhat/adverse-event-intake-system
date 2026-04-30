@@ -1,44 +1,176 @@
-import { CASE_STATUS } from '../constants/referenceData.js';
+import { DRUG_CHARACTERIZATION_MAP } from '../constants/referenceData.js';
 
-function hasIdentifiableReporter(reporter) {
-  return Boolean(reporter?.type) && Boolean(reporter?.email || reporter?.phone);
+function hasIdentifiablePrimarySource(primarysource = []) {
+  if (!Array.isArray(primarysource)) {
+    return false;
+  }
+
+  return primarysource.some((reporter) =>
+    hasAnyValue(reporter, [
+      'reportergivename',
+      'reporterfamilyname',
+      'reporterorganization',
+      'reporterdepartment',
+      'reportercity',
+      'reportercountry',
+      'qualification',
+      'reporteremail',
+      'reporterphone'
+    ])
+  );
 }
 
-function hasIdentifiablePatient(patient) {
-  const hasToken = Boolean(patient?.identifierToken);
-  const hasAge = Number.isFinite(patient?.ageValue) || Boolean(patient?.ageGroup);
-  return hasToken && hasAge;
+function hasIdentifiablePatient(patient = {}) {
+  return hasAnyValue(patient, [
+    'patientinitial',
+    'patientgivename',
+    'patientfamilyname',
+    'patientgpmedicalrecordnumber',
+    'patientspecialistrecordnumber',
+    'patienthospitalrecordnumber',
+    'patientinvestigationnumber',
+    'patientbirthdate',
+    'patientonsetage',
+    'patientagegroup',
+    'patientsex'
+  ]);
 }
 
-function hasSuspectProduct(products = []) {
-  return products.some((product) => product.role === 'suspect' && product.name?.trim());
+function hasSuspectDrug(drugs = []) {
+  if (!Array.isArray(drugs)) {
+    return false;
+  }
+
+  return drugs.some((drug) => {
+    const isSuspect = drug?.drugcharacterization === DRUG_CHARACTERIZATION_MAP.SUSPECT;
+    const hasProductName = hasValue(drug?.medicinalproduct);
+
+    return isSuspect && hasProductName;
+  });
 }
 
-function hasAdverseEvent(events = []) {
-  return events.some((event) => event.descriptionVerbatim?.trim() || event.deathFlag);
+function hasAdverseReaction(reaction = []) {
+  if (!Array.isArray(reaction)) {
+    return false;
+  }
+
+  return reaction.some((item) =>
+    hasAnyValue(item, [
+      'primarysourcereaction',
+      'reactionmeddraversionpt',
+      'reactionmeddrapt',
+      'reactionstartdate',
+      'reactionoutcome'
+    ])
+  );
+}
+
+function hasDeathReport(patientdeath = {}) {
+  return hasAnyValue(patientdeath, [
+    'patientdeathdate',
+    'patientdeathreport',
+    'patientautopsyyesno',
+    'patientdetermineautopsy'
+  ]);
+}
+
+function hasAdverseEventOrDeath(caseDoc) {
+  return (
+    hasAdverseReaction(caseDoc.reaction) ||
+    hasDeathReport(caseDoc.patientdeath)
+  );
 }
 
 function hasReviewReadyData(caseDoc) {
-  const firstEvent = caseDoc.events?.[0];
-  const firstSuspect = caseDoc.products?.find((p) => p.role === 'suspect');
+  const firstReaction = Array.isArray(caseDoc.reaction)
+    ? caseDoc.reaction[0]
+    : null;
 
-  return Boolean(firstEvent?.onsetDate && firstSuspect?.doseText);
+  const firstSuspectDrug = Array.isArray(caseDoc.drugs)
+    ? caseDoc.drugs.find((drug) => drug?.drugcharacterization === DRUG_CHARACTERIZATION_MAP.SUSPECT)
+    : null;
+
+  const hasReactionTiming = hasAnyValue(firstReaction, [
+    'reactionstartdate',
+    'reactionenddate'
+  ]);
+
+  const hasDrugTreatmentInfo = hasAnyValue(firstSuspectDrug, [
+    'drugstartdate',
+    'drugenddate',
+    'drugdosagetext',
+    'drugstructuredosagenumb',
+    'drugstructuredosageunit',
+    'drugadministrationroute'
+  ]);
+
+  return hasReactionTiming && hasDrugTreatmentInfo;
+}
+
+function hasConsentForRegMapping(consent = {}) {
+  return consent?.consentObtained === true;
 }
 
 export function evaluateCaseFlags(caseDoc) {
   const minValid =
-    hasIdentifiableReporter(caseDoc.reporter) &&
+    hasIdentifiablePrimarySource(caseDoc.primarysource) &&
     hasIdentifiablePatient(caseDoc.patient) &&
-    hasSuspectProduct(caseDoc.products) &&
-    hasAdverseEvent(caseDoc.events);
+    hasSuspectDrug(caseDoc.drugs) &&
+    hasAdverseEventOrDeath(caseDoc);
 
   const reviewReady = minValid && hasReviewReadyData(caseDoc);
-  const regMappingReady = reviewReady && Boolean(caseDoc.consent?.privacyAck && caseDoc.consent?.truthDeclaration);
 
-  let status = CASE_STATUS.INCOMPLETE;
-  if (regMappingReady) status = CASE_STATUS.READY_FOR_REG_MAPPING;
-  else if (reviewReady) status = CASE_STATUS.READY_FOR_SAFETY_REVIEW;
-  else if (minValid) status = CASE_STATUS.MINIMUM_VALID;
+  const regMappingReady =
+    reviewReady && hasConsentForRegMapping(caseDoc.consent);
 
-  return { minValid, reviewReady, regMappingReady, status };
+  let status = 'incomplete';
+
+  if (regMappingReady) {
+    status = 'ready_for_reg_mapping';
+  } else if (reviewReady) {
+    status = 'ready_for_safety_review';
+  } else if (minValid) {
+    status = 'minimum_valid';
+  }
+
+  return {
+    minValid,
+    reviewReady,
+    regMappingReady,
+    status
+  };
+}
+
+function hasAnyValue(source = {}, fieldNames = []) {
+  if (!source || typeof source !== 'object') {
+    return false;
+  }
+
+  return fieldNames.some((fieldName) => hasValue(source[fieldName]));
+}
+
+function hasValue(value) {
+  if (value === undefined || value === null) {
+    return false;
+  }
+
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+
+    return normalized !== '' && normalized !== 'unknown';
+  }
+
+  if (typeof value === 'number') {
+    return Number.isFinite(value);
+  }
+
+  if (typeof value === 'boolean') {
+    return value === true;
+  }
+
+  if (value instanceof Date) {
+    return !Number.isNaN(value.getTime());
+  }
+
+  return true;
 }

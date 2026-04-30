@@ -51,7 +51,7 @@ export function setupMongoEvents() {
 
 export async function connectToDatabase() {
   if (!env.mongoUri) {
-    throw new Error("MONGODB_URI is missing in environment variables.");
+    throw new Error("MONGO_URI is missing in environment variables.");
   }
 
   const maxRetries = Number(process.env.MONGO_MAX_RETRIES || 5);

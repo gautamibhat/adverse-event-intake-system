@@ -1,1 +1,2 @@
-1. Whitelist local IPAddress to connect to MongoDb Atlas https://cloud.mongodb.com/v2/69dfeff5181afeb772c1c372#/security/network/accessList
+1. Whitelist local IPAddress to connect to MongoDb Atlas https://cloud.mongodb.com/v2/69dfeff5181afeb772c1c372#/security/network/accessList (use curl -s https://api.ipify.org; echo)
+2. use https://tailwindcss.com for UI

@@ -15,7 +15,7 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'ae-assist-backend' });
 });
 
-app.use('/api/v1/cases', caseRoutes);
+app.use('/cases', caseRoutes);
 
 // TODO: add dedicated routes for follow-up requests and attachments.
 

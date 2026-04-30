@@ -1,17 +1,25 @@
 import * as caseService from '../services/caseService.js';
+import { validateCase } from '../services/caseValidationService.js';
 
-export async function createDraftCase(req, res, next) {
+export async function validateCaseForReview (req, res, next) {
+  const caseDoc = await caseService.getCaseById(req.params.caseNumber);
+  const validationResult = validateCase(caseDoc);
+
+  return res.json(validationResult);
+};
+
+export async function createAndSaveDraftCase(req, res, next) {
   try {
-    const caseDoc = await caseService.createDraftCase();
-    res.status(201).json(caseDoc);
+    const caseDoc = await caseService.saveDraftIntake(req.body);
+    res.json(caseDoc);
   } catch (error) {
     next(error);
   }
 }
 
-export async function saveDraftCase(req, res, next) {
+export async function updateDraftCase(req, res, next) {
   try {
-    const caseDoc = await caseService.saveDraftIntake(req.params.caseId, req.body);
+    const caseDoc = await caseService.updateSavedDraft(req.params.caseNumber, req.body);
     res.json(caseDoc);
   } catch (error) {
     next(error);
@@ -20,7 +28,7 @@ export async function saveDraftCase(req, res, next) {
 
 export async function submitCase(req, res, next) {
   try {
-    const caseDoc = await caseService.submitCase(req.params.caseId);
+    const caseDoc = await caseService.submitCase(req.params.caseNumber, req.body);
     res.json(caseDoc);
   } catch (error) {
     next(error);
@@ -29,7 +37,7 @@ export async function submitCase(req, res, next) {
 
 export async function getCase(req, res, next) {
   try {
-    const caseDoc = await caseService.getCaseById(req.params.caseId);
+    const caseDoc = await caseService.getCaseById(req.params.caseNumber);
     res.json(caseDoc);
   } catch (error) {
     next(error);
