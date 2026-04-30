@@ -300,12 +300,19 @@ function normalizeScalarValue(value, schemaType) {
   }
 
   switch (schemaType.instance) {
-    case 'String':
-      if (value === '' || value === null) {
-        return schemaType.enumValues?.length ? null : '';
-        // return null; --- IGNORE ---
+    case 'String': {
+      if (value === null) {
+        return null;
       }
-      return String(value);
+
+      const stringValue = String(value);
+
+      if (stringValue.trim() === '') {
+        return schemaType.enumValues?.length ? null : '';
+      }
+
+      return stringValue;
+    }
 
     case 'Number': {
       if (value === '' || value === null) {

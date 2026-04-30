@@ -177,7 +177,7 @@ function hasValue(value) {
   }
 
   if (typeof value === 'boolean') {
-    return value === true;
+    return true;
   }
 
   if (value instanceof Date) {
