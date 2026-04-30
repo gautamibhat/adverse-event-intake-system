@@ -255,7 +255,8 @@ function sanitizeValueBySchema(value, schemaType) {
 
     return value
       .filter((item) => item && typeof item === 'object' && !Array.isArray(item))
-      .map((item) => sanitizeObjectBySchema(item, schemaType.schema));
+      .map((item) => sanitizeObjectBySchema(item, schemaType.schema))
+      .filter((item) => hasMeaningfulContent(item));
   }
 
   if (schemaType.schema) {
@@ -349,6 +350,38 @@ function normalizeScalarValue(value, schemaType) {
     default:
       return value;
   }
+}
+
+function hasMeaningfulContent(value) {
+  if (value === undefined || value === null) {
+    return false;
+  }
+
+  if (typeof value === 'string') {
+    return value.trim() !== '';
+  }
+
+  if (typeof value === 'number') {
+    return Number.isFinite(value);
+  }
+
+  if (typeof value === 'boolean') {
+    return true;
+  }
+
+  if (value instanceof Date) {
+    return !Number.isNaN(value.getTime());
+  }
+
+  if (Array.isArray(value)) {
+    return value.some((item) => hasMeaningfulContent(item));
+  }
+
+  if (typeof value === 'object') {
+    return Object.values(value).some((item) => hasMeaningfulContent(item));
+  }
+
+  return true;
 }
 
 function isDocumentArraySchema(schemaType) {

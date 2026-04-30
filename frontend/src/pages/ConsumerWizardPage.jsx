@@ -23,7 +23,16 @@ function setValueByConfigPath(target, configPath, value) {
 
     if (isArray) {
       if (!Array.isArray(current[part])) {
-        current[part] = [{}];
+        current[part] = [];
+      }
+
+      if (isLast) {
+        current[part] = value;
+        return;
+      }
+
+      if (!current[part][0]) {
+        current[part][0] = {};
       }
 
       current = current[part][0];
@@ -47,6 +56,11 @@ function buildInitialValuesFromConfig(config) {
   const initialValues = {};
 
   config.sections.forEach((section) => {
+    if (section.repeatable) {
+      setValueByConfigPath(initialValues, section.modelPath, []);
+      return;
+    }
+
     section.fields.forEach((field) => {
       setValueByConfigPath(
         initialValues,
