@@ -185,6 +185,7 @@ export default function MultiStepIntakeForm({
   const [activeStep, setActiveStep] = useState(0);
 
   const sections = useMemo(() => config.sections || [], [config]);
+  const submittedStatus = config.enums?.CASE_STATUS_MAP?.SUBMITTED ?? 'Submitted';
 
   const activeSection = sections[activeStep];
 
@@ -256,7 +257,7 @@ export default function MultiStepIntakeForm({
         <button
           type="button"
           onClick={() => onSaveDraft(values)}
-          disabled={pending || caseStatus === 'submitted'}
+          disabled={pending || caseStatus === submittedStatus}
         >
           Save draft
         </button>
@@ -272,7 +273,7 @@ export default function MultiStepIntakeForm({
         ) : (
           <button
             type="submit"
-            disabled={pending || caseStatus === 'submitted'}
+            disabled={pending || caseStatus === submittedStatus}
           >
             Submit case
           </button>

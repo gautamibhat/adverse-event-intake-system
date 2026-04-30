@@ -73,7 +73,7 @@ function buildInitialValuesFromConfig(config) {
 
 export default function ConsumerWizardPage() {
   const [caseNumber, setCaseNumber] = useState('');
-  const [status, setStatus] = useState('incomplete');
+  const [status, setStatus] = useState('');
 
   const [formConfig, setFormConfig] = useState(null);
   const [initialValues, setInitialValues] = useState(null);
@@ -109,6 +109,9 @@ export default function ConsumerWizardPage() {
     return `Case ${caseNumber}`;
   }, [caseNumber]);
 
+  const defaultCaseStatus =
+    formConfig?.enums?.CASE_STATUS_MAP?.INCOMPLETE ?? 'Incomplete';
+
   async function handleSaveDraft(values) {
     setPending(true);
     setError('');
@@ -123,7 +126,7 @@ export default function ConsumerWizardPage() {
         setCaseNumber(saved.casenumber);
       }
 
-      setStatus(saved.status || 'draft');
+      setStatus(saved.status || defaultCaseStatus);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to save draft.');
     } finally {
@@ -143,13 +146,17 @@ export default function ConsumerWizardPage() {
 
         activeCaseNumber = saved.casenumber;
         setCaseNumber(saved.casenumber);
-        setStatus(saved.status || 'draft');
+        setStatus(saved.status || defaultCaseStatus);
       } else {
         await updateDraftCase(activeCaseNumber, values);
       }
 
       const submitted = await submitCase(activeCaseNumber);
-      setStatus(submitted.status || 'submitted');
+      setStatus(
+        submitted.status ||
+          formConfig?.enums?.CASE_STATUS_MAP?.SUBMITTED ||
+          'Submitted'
+      );
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to submit case.');
     } finally {

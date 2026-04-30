@@ -1,4 +1,7 @@
-import { DRUG_CHARACTERIZATION_MAP } from '../constants/referenceData.js';
+import {
+  CASE_STATUS_MAP,
+  DRUG_CHARACTERIZATION_MAP
+} from '../constants/referenceData.js';
 
 function hasIdentifiablePrimarySource(primarysource = []) {
   if (!Array.isArray(primarysource)) {
@@ -123,14 +126,14 @@ export function evaluateCaseFlags(caseDoc) {
   const regMappingReady =
     reviewReady && hasConsentForRegMapping(caseDoc.consent);
 
-  let status = 'incomplete';
+  let status = CASE_STATUS_MAP.INCOMPLETE;
 
   if (regMappingReady) {
-    status = 'ready_for_reg_mapping';
+    status = CASE_STATUS_MAP.READY_FOR_REG_MAPPING;
   } else if (reviewReady) {
-    status = 'ready_for_safety_review';
+    status = CASE_STATUS_MAP.READY_FOR_SAFETY_REVIEW;
   } else if (minValid) {
-    status = 'minimum_valid';
+    status = CASE_STATUS_MAP.MINIMUM_VALID;
   }
 
   return {
