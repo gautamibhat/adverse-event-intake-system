@@ -220,7 +220,7 @@ export default function MultiStepIntakeForm({
         onSubmitCase(values);
       }}
     >
-      <section className="card">
+      <section className="card form-card">
         <div className="step-header">
           <p>
             Step {activeStep + 1} of {sections.length}
@@ -247,6 +247,7 @@ export default function MultiStepIntakeForm({
 
       <section className="card actions">
         <button
+          className="btn-secondary"
           type="button"
           onClick={goBack}
           disabled={pending || isFirstStep}
@@ -255,6 +256,7 @@ export default function MultiStepIntakeForm({
         </button>
 
         <button
+          className="btn-secondary"
           type="button"
           onClick={() => onSaveDraft(values)}
           disabled={pending || caseStatus === submittedStatus}
@@ -264,6 +266,7 @@ export default function MultiStepIntakeForm({
 
         {!isLastStep ? (
           <button
+            className="btn-primary"
             type="button"
             onClick={goNext}
             disabled={pending}
@@ -272,6 +275,7 @@ export default function MultiStepIntakeForm({
           </button>
         ) : (
           <button
+            className="btn-primary"
             type="submit"
             disabled={pending || caseStatus === submittedStatus}
           >

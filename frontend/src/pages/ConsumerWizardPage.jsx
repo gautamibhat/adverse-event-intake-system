@@ -166,14 +166,14 @@ export default function ConsumerWizardPage() {
 
   return (
     <div className="stack">
-      <section className="card">
-        <h2>{heading}</h2>
+      <section className="card hero-card">
+        <div className="hero-top">
+          <p className="eyebrow">Consumer intake</p>
+          <span className="status-pill">{status || defaultCaseStatus}</span>
+        </div>
+        <h2 className="section-title">{heading}</h2>
 
-        <p>
-          Status: <strong>{status}</strong>
-        </p>
-
-        <p>
+        <p className="muted">
           This form is rendered dynamically from backend configuration.
           A draft is created only when you save or submit the case.
         </p>
