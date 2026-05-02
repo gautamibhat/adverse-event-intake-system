@@ -2,10 +2,14 @@ import * as caseService from '../services/caseService.js';
 import { validateCase } from '../services/caseValidationService.js';
 
 export async function validateCaseForReview (req, res, next) {
-  const caseDoc = await caseService.getCaseById(req.params.caseNumber);
-  const validationResult = validateCase(caseDoc);
+  try {
+    const caseDoc = await caseService.getCaseById(req.params.caseNumber);
+    const validationResult = await validateCase(caseDoc);
 
-  return res.json(validationResult);
+    return res.json(validationResult);
+  } catch (error) {
+    return next(error);
+  }
 };
 
 export async function createAndSaveDraftCase(req, res, next) {

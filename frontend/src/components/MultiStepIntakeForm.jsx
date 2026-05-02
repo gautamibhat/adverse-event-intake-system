@@ -193,6 +193,24 @@ function getSectionKey(section) {
   return section.id || section.modelPath || section.label;
 }
 
+function hasValue(value) {
+  if (value === undefined || value === null) return false;
+
+  if (typeof value === 'string') {
+    return value.trim() !== '';
+  }
+
+  if (typeof value === 'number') {
+    return Number.isFinite(value);
+  }
+
+  if (typeof value === 'boolean') {
+    return true;
+  }
+
+  return Boolean(value);
+}
+
 function FieldRenderer({ field, values, onChange }) {
   const value = getValueByPath(values, field.path);
 
@@ -311,6 +329,7 @@ export default function MultiStepIntakeForm({
   );
   const [activeStep, setActiveStep] = useState(0);
   const [openEntriesBySection, setOpenEntriesBySection] = useState({});
+  const [validationError, setValidationError] = useState('');
 
   useEffect(() => {
     setValues(ensureRepeatableEntries(initialValues, sections));
@@ -341,9 +360,39 @@ export default function MultiStepIntakeForm({
   }, [activeSection]);
 
   function handleFieldChange(path, value) {
+    setValidationError('');
     setValues((currentValues) =>
       setValueByPath(currentValues, path, value)
     );
+  }
+
+  function validateRequiredFields() {
+    for (const section of sections) {
+      for (const field of section.fields) {
+        if (field.enabled === false || field.required !== true) {
+          continue;
+        }
+
+        if (section.repeatable) {
+          const entries = getArrayByPath(values, section.modelPath);
+          const hasAnyEntryValue = entries.some((_entry, entryIndex) =>
+            hasValue(getValueByPath(values, withArrayIndex(field.path, entryIndex)))
+          );
+
+          if (!hasAnyEntryValue) {
+            return `${field.label} is required.`;
+          }
+
+          continue;
+        }
+
+        if (!hasValue(getValueByPath(values, field.path))) {
+          return `${field.label} is required.`;
+        }
+      }
+    }
+
+    return '';
   }
 
   function handleAddEntry(section) {
@@ -435,9 +484,17 @@ export default function MultiStepIntakeForm({
       className="intake-form stack"
       onSubmit={(event) => {
         event.preventDefault();
+        const error = validateRequiredFields();
+
+        if (error) {
+          setValidationError(error);
+          return;
+        }
+
         onSubmitCase(values);
       }}
     >
+      {validationError ? <p className="error">{validationError}</p> : null}
       <section className="card">
         <div className="step-header">
           <p>

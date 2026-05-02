@@ -291,6 +291,21 @@ nav a {
   gap: 0.35rem;
 }
 
+.metric-link {
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.metric-link:hover,
+.metric-link:focus-visible {
+  border-color: #94a3b8;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+  outline: none;
+  transform: translateY(-1px);
+}
+
 .metric-card span {
   color: #5f6b7a;
   font-size: 0.9rem;
@@ -298,6 +313,11 @@ nav a {
 
 .metric-card strong {
   font-size: 1.8rem;
+}
+
+.metric-card small {
+  color: #2563eb;
+  font-size: 0.82rem;
 }
 
 .section-heading {

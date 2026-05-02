@@ -1,18 +1,90 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { assignCase, getCaseDetails, listCases, listReviewers } from '../api/adminApi.js';
 import TablePagination from '../components/TablePagination.jsx';
 
 const PAGE_SIZE = 10;
+const STATUS_OPTIONS = [
+  { apiValue: 'Incomplete', label: 'Draft', queryValue: 'draft' },
+  { apiValue: 'Submitted', label: 'Submitted', queryValue: 'submitted' },
+  { apiValue: 'Minimum valid', label: 'Minimum valid', queryValue: 'minimum_valid' },
+  {
+    apiValue: 'Ready for safety review',
+    label: 'Ready for safety review',
+    queryValue: 'ready_for_safety_review'
+  },
+  {
+    apiValue: 'Ready for reg mapping',
+    label: 'Ready for reg mapping',
+    queryValue: 'ready_for_reg_mapping'
+  }
+];
 
 function formatDate(value) {
   return value ? new Date(value).toLocaleString() : '—';
 }
 
+function getStatusOption(value) {
+  return STATUS_OPTIONS.find((option) =>
+    option.queryValue === value || option.apiValue === value
+  );
+}
+
+function getFiltersFromSearchParams(searchParams) {
+  const assignment = searchParams.get('assignment');
+  const statusOption = getStatusOption(searchParams.get('status'));
+
+  return {
+    assignment: ['assigned', 'unassigned'].includes(assignment) ? assignment : '',
+    reviewerId: searchParams.get('reviewerId') || '',
+    search: searchParams.get('search') || '',
+    status: statusOption?.queryValue || ''
+  };
+}
+
+function buildSearchParamsFromFilters(filters) {
+  const params = new URLSearchParams();
+
+  if (filters.search) {
+    params.set('search', filters.search);
+  }
+
+  if (filters.status) {
+    params.set('status', filters.status);
+  }
+
+  if (filters.assignment) {
+    params.set('assignment', filters.assignment);
+  }
+
+  if (filters.reviewerId) {
+    params.set('reviewerId', filters.reviewerId);
+  }
+
+  return params;
+}
+
+function buildCaseApiFilters(filters) {
+  return {
+    assignment: filters.assignment,
+    reviewerId: filters.reviewerId,
+    status: getStatusOption(filters.status)?.apiValue || ''
+  };
+}
+
+function filtersAreEqual(first, second) {
+  return first.assignment === second.assignment &&
+    first.reviewerId === second.reviewerId &&
+    first.search === second.search &&
+    first.status === second.status;
+}
+
 export default function AdminCasesPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [cases, setCases] = useState([]);
   const [reviewers, setReviewers] = useState([]);
   const [selectedCase, setSelectedCase] = useState(null);
-  const [filters, setFilters] = useState({ status: '', reviewerId: '', search: '' });
+  const [filters, setFilters] = useState(() => getFiltersFromSearchParams(searchParams));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -42,7 +114,7 @@ export default function AdminCasesPage() {
 
     try {
       const [caseRows, reviewerRows] = await Promise.all([
-        listCases(nextFilters),
+        listCases(buildCaseApiFilters(nextFilters)),
         listReviewers()
       ]);
       setCases(caseRows);
@@ -55,14 +127,28 @@ export default function AdminCasesPage() {
   }
 
   useEffect(() => {
-    loadData();
-  }, []);
+    const nextFilters = getFiltersFromSearchParams(searchParams);
+
+    setFilters((current) => {
+      if (filtersAreEqual(current, nextFilters)) {
+        return current;
+      }
+
+      setPage(1);
+      return nextFilters;
+    });
+  }, [searchParams]);
+
+  useEffect(() => {
+    loadData(filters);
+  }, [filters.assignment, filters.reviewerId, filters.status]);
 
   function updateFilter(event) {
     const nextFilters = { ...filters, [event.target.name]: event.target.value };
+
     setFilters(nextFilters);
     setPage(1);
-    loadData(nextFilters);
+    setSearchParams(buildSearchParamsFromFilters(nextFilters));
   }
 
   async function handleSelectCase(caseNumber) {
@@ -130,11 +216,20 @@ export default function AdminCasesPage() {
             Status
             <select name="status" onChange={updateFilter} value={filters.status}>
               <option value="">All statuses</option>
-              <option value="Incomplete">Incomplete</option>
-              <option value="Submitted">Submitted</option>
-              <option value="Minimum valid">Minimum valid</option>
-              <option value="Ready for safety review">Ready for safety review</option>
-              <option value="Ready for reg mapping">Ready for reg mapping</option>
+              {STATUS_OPTIONS.map((option) => (
+                <option key={option.queryValue} value={option.queryValue}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="field">
+            Assignment
+            <select name="assignment" onChange={updateFilter} value={filters.assignment}>
+              <option value="">All assignments</option>
+              <option value="assigned">Assigned</option>
+              <option value="unassigned">Unassigned</option>
             </select>
           </label>
 

@@ -1,10 +1,12 @@
 import { Case } from '../models/Case.js';
 import { AppError } from '../utils/appError.js';
 import { DRUG_CHARACTERIZATION_MAP } from '../constants/referenceData.js';
+import { getEffectiveFormConfig, isFieldEnabled } from './formConfigService.js';
 
-export function validateCase(caseDoc) {
+export async function validateCase(caseDoc) {
   const errors = [];
   const doc = toPlainObject(caseDoc);
+  const config = await getEffectiveFormConfig({ includeDisabled: true });
 
   if (!hasValue(doc.casenumber)) {
     errors.push({
@@ -13,35 +15,36 @@ export function validateCase(caseDoc) {
     });
   }
 
-  if (!hasReporter(doc.primarysource)) {
+  if (!await hasReporter(doc.primarysource)) {
     errors.push({
       field: 'primarysource',
       message: 'At least one identifiable reporter is required.'
     });
   }
 
-  if (!hasPatient(doc.patient)) {
+  if (!await hasPatient(doc.patient)) {
     errors.push({
       field: 'patient',
       message: 'At least one identifiable patient detail is required.'
     });
   }
 
-  if (!hasReactionOrDeath(doc)) {
+  if (!await hasReactionOrDeath(doc)) {
     errors.push({
       field: 'reaction',
       message: 'At least one reaction/event or death detail is required.'
     });
   }
 
-  if (!hasSuspectDrug(doc.drugs)) {
+  if (!await hasSuspectDrug(doc.drugs)) {
     errors.push({
       field: 'drugs',
       message: 'At least one suspect drug with medicinal product name is required.'
     });
   }
 
-  errors.push(...validateRequiredR2Fields(doc));
+  errors.push(...validateRequiredConfigFields(doc, config));
+  errors.push(...await validateRequiredR2Fields(doc));
 
   return {
     isValid: errors.length === 0,
@@ -49,8 +52,8 @@ export function validateCase(caseDoc) {
   };
 }
 
-export function validateCaseForSubmission(caseDoc) {
-  const result = validateCase(caseDoc);
+export async function validateCaseForSubmission(caseDoc) {
+  const result = await validateCase(caseDoc);
 
   if (!result.isValid) {
     throw new AppError('Case validation failed', 400, {
@@ -71,26 +74,26 @@ export async function validateCaseById(caseId) {
   return validateCase(caseDoc);
 }
 
-function hasReporter(primarysource = []) {
+async function hasReporter(primarysource = []) {
   if (!Array.isArray(primarysource)) return false;
 
-  return primarysource.some((reporter) =>
-    hasAnyValue(reporter, [
-      'reportergivename',
-      'reporterfamilyname',
-      'reporterorganization',
-      'reporterdepartment',
-      'reportercity',
-      'reportercountry',
-      'qualification',
-      'reporteremail',
-      'reporterphone'
-    ])
-  );
+  const fields = await enabledFieldNames([
+    'reportergivename',
+    'reporterfamilyname',
+    'reporterorganization',
+    'reporterdepartment',
+    'reportercity',
+    'reportercountry',
+    'qualification',
+    'reporteremail',
+    'reporterphone'
+  ], 'primarysource[].');
+
+  return primarysource.some((reporter) => hasAnyValue(reporter, fields));
 }
 
-function hasPatient(patient = {}) {
-  return hasAnyValue(patient, [
+async function hasPatient(patient = {}) {
+  return hasAnyValue(patient, await enabledFieldNames([
     'patientinitial',
     'patientgivename',
     'patientfamilyname',
@@ -102,36 +105,43 @@ function hasPatient(patient = {}) {
     'patientonsetage',
     'patientagegroup',
     'patientsex'
-  ]);
+  ], 'patient.'));
 }
 
-function hasReactionOrDeath(doc) {
-  return hasReaction(doc.reaction) || hasDeath(doc.patientdeath);
+async function hasReactionOrDeath(doc) {
+  return await hasReaction(doc.reaction) || await hasDeath(doc.patientdeath);
 }
 
-function hasReaction(reaction = []) {
+async function hasReaction(reaction = []) {
   if (!Array.isArray(reaction)) return false;
 
-  return reaction.some((item) =>
-    hasAnyValue(item, [
-      'primarysourcereaction',
-      'reactionstartdate',
-      'reactionoutcome'
-    ])
-  );
+  const fields = await enabledFieldNames([
+    'primarysourcereaction',
+    'reactionstartdate',
+    'reactionoutcome'
+  ], 'reaction[].');
+
+  return reaction.some((item) => hasAnyValue(item, fields));
 }
 
-function hasDeath(patientdeath = {}) {
-  return hasAnyValue(patientdeath, [
+async function hasDeath(patientdeath = {}) {
+  return hasAnyValue(patientdeath, await enabledFieldNames([
     'patientdeathdate',
     'patientdeathreport',
     'patientautopsyyesno',
     'patientdetermineautopsy'
-  ]);
+  ], 'patientdeath.'));
 }
 
-function hasSuspectDrug(drugs = []) {
+async function hasSuspectDrug(drugs = []) {
   if (!Array.isArray(drugs)) return false;
+
+  const characterizationEnabled = await isFieldEnabled('drugs[].drugcharacterization');
+  const productEnabled = await isFieldEnabled('drugs[].medicinalproduct');
+
+  if (!characterizationEnabled || !productEnabled) {
+    return true;
+  }
 
   return drugs.some((drug) => {
     const isSuspect = drug?.drugcharacterization === DRUG_CHARACTERIZATION_MAP.SUSPECT;
@@ -141,8 +151,13 @@ function hasSuspectDrug(drugs = []) {
   });
 }
 
-function validateRequiredR2Fields(doc) {
+async function validateRequiredR2Fields(doc) {
   const errors = [];
+
+  if (!await isFieldEnabled('drugs[].drugrecurreadministration') ||
+      !await isFieldEnabled('drugs[].drugrecuraction')) {
+    return errors;
+  }
 
   const drugs = Array.isArray(doc.drugs) ? doc.drugs : [];
 
@@ -158,6 +173,64 @@ function validateRequiredR2Fields(doc) {
   });
 
   return errors;
+}
+
+function validateRequiredConfigFields(doc, config) {
+  const errors = [];
+
+  config.sections.forEach((section) => {
+    section.fields
+      .filter((field) => field.enabled !== false && field.required === true)
+      .forEach((field) => {
+        const values = getValuesByConfigPath(doc, field.path);
+
+        if (!values.some((value) => hasValue(value))) {
+          errors.push({
+            field: field.path,
+            message: `${field.label} is required.`
+          });
+        }
+      });
+  });
+
+  return errors;
+}
+
+async function enabledFieldNames(fieldNames, prefix) {
+  const checks = await Promise.all(
+    fieldNames.map(async (fieldName) => ({
+      fieldName,
+      enabled: await isFieldEnabled(`${prefix}${fieldName}`)
+    }))
+  );
+
+  return checks.filter((check) => check.enabled).map((check) => check.fieldName);
+}
+
+function getValuesByConfigPath(source, configPath) {
+  const results = [];
+
+  function walk(current, parts) {
+    if (!parts.length) {
+      results.push(current);
+      return;
+    }
+
+    const [rawPart, ...rest] = parts;
+    const isArray = rawPart.includes('[]');
+    const part = rawPart.replace('[]', '');
+
+    if (isArray) {
+      const entries = Array.isArray(current?.[part]) ? current[part] : [];
+      entries.forEach((entry) => walk(entry, rest));
+      return;
+    }
+
+    walk(current?.[part], rest);
+  }
+
+  walk(source, configPath.split('.'));
+  return results;
 }
 
 function hasAnyValue(source = {}, fieldNames = []) {

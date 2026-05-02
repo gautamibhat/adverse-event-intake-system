@@ -257,7 +257,7 @@ export async function submitCase(caseId = '', payload = {}, draftToken = '') {
     return caseDoc;
   }
 
-  const minimumValidity = validateCaseForSubmission(caseDoc);
+  const minimumValidity = await validateCaseForSubmission(caseDoc);
 
   if (!minimumValidity.isValid) {
     throw new AppError(

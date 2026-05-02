@@ -1,15 +1,19 @@
 import { Router } from 'express';
 import { createAndSaveDraftCase, retrieveDraft, updateDraftCase, submitCase } from '../controllers/caseController.js';
-import { aeCaseFormConfig } from '../config/consumerFieldConfig.js';
+import { getEffectiveFormConfig } from '../services/formConfigService.js';
 
 const router = Router();
 
 // Landing-page bootstrap payload for rendering the intake experience.
-router.get('/ae-case-form-config', (_req, res) => {
-  res.status(200).json({
-    success: true,
-    data: aeCaseFormConfig,
-  });
+router.get('/ae-case-form-config', async (_req, res, next) => {
+  try {
+    res.status(200).json({
+      success: true,
+      data: await getEffectiveFormConfig({ includeDisabled: false }),
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // Create and save a new draft. The handler is responsible for generating

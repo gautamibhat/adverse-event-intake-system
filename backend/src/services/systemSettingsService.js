@@ -94,7 +94,10 @@ export async function updateSystemSettings(payload = {}) {
       max: 30,
       fallback: current.rememberedSessionDays
     });
-    updates.autoSignOutEnabled = true;
+    updates.autoSignOutEnabled = normalizeBoolean(
+      payload.session.autoSignOutEnabled,
+      current.autoSignOutEnabled
+    );
   }
 
   if (payload.passwordPolicy) {

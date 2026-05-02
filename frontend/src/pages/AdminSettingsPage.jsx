@@ -247,7 +247,7 @@ export default function AdminSettingsPage() {
           </label>
           <ToggleField
             checked={form.session.autoSignOutEnabled}
-            disabled
+            disabled={!editing}
             label="Auto sign-out enabled"
             name="autoSignOutEnabled"
             onChange={updateToggle('session', 'autoSignOutEnabled')}
@@ -342,7 +342,7 @@ export default function AdminSettingsPage() {
           <ToggleField
             checked={form.draft.tokenRequired}
             disabled
-            label="Draft token required"
+            label="Draft token required (locked)"
             name="draftTokenRequired"
             onChange={() => {}}
           />

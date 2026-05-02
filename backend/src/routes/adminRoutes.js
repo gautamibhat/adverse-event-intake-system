@@ -11,6 +11,7 @@ import {
   listCases,
   listReviewers,
   listUsers,
+  updateFormFieldConfiguration,
   updateSettings,
   updateUser
 } from '../controllers/adminController.js';
@@ -33,6 +34,7 @@ router.get('/cases', listCases);
 router.get('/cases/:caseNumber', getCaseDetails);
 router.put('/cases/:caseNumber/assignment', assignCase);
 router.get('/form-config', getFormConfiguration);
+router.patch('/form-config/field', updateFormFieldConfiguration);
 router.get('/audit-logs', listAuditLogs);
 router.get('/settings', getSettings);
 router.put('/settings', updateSettings);

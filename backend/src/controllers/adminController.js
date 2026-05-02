@@ -39,6 +39,7 @@ export async function listCases(req, res, next) {
   try {
     res.status(200).json({
       data: await adminService.listCases({
+        assignment: req.query.assignment,
         status: req.query.status,
         reviewerId: req.query.reviewerId
       })
@@ -80,7 +81,17 @@ export async function listReviewers(_req, res, next) {
 
 export async function getFormConfiguration(_req, res, next) {
   try {
-    res.status(200).json({ data: adminService.getFormConfigurationSummary() });
+    res.status(200).json({ data: await adminService.getFormConfigurationSummary() });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateFormFieldConfiguration(req, res, next) {
+  try {
+    res.status(200).json({
+      data: await adminService.updateFormFieldConfiguration(req.body, req.user)
+    });
   } catch (error) {
     next(error);
   }

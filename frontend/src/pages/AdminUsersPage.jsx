@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { createUser, listUsers, updateUser } from '../api/adminApi.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import TablePagination from '../components/TablePagination.jsx';
@@ -33,13 +34,49 @@ function validatePassword(password) {
   return '';
 }
 
+function getFiltersFromSearchParams(searchParams) {
+  const status = searchParams.get('status');
+  const role = searchParams.get('role');
+
+  return {
+    search: searchParams.get('search') || '',
+    role: ['admin', 'reviewer'].includes(role) ? role : '',
+    status: ['active', 'inactive'].includes(status) ? status : ''
+  };
+}
+
+function buildSearchParamsFromFilters(filters) {
+  const params = new URLSearchParams();
+
+  if (filters.search) {
+    params.set('search', filters.search);
+  }
+
+  if (filters.role) {
+    params.set('role', filters.role);
+  }
+
+  if (filters.status) {
+    params.set('status', filters.status);
+  }
+
+  return params;
+}
+
+function filtersAreEqual(first, second) {
+  return first.search === second.search &&
+    first.role === second.role &&
+    first.status === second.status;
+}
+
 export default function AdminUsersPage() {
   const { user: currentUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [filters, setFilters] = useState({ search: '', role: '', status: '' });
+  const [filters, setFilters] = useState(() => getFiltersFromSearchParams(searchParams));
   const [notice, setNotice] = useState('');
   const [page, setPage] = useState(1);
   const [resetTarget, setResetTarget] = useState(null);
@@ -84,6 +121,19 @@ export default function AdminUsersPage() {
     loadUsers();
   }, []);
 
+  useEffect(() => {
+    const nextFilters = getFiltersFromSearchParams(searchParams);
+
+    setFilters((current) => {
+      if (filtersAreEqual(current, nextFilters)) {
+        return current;
+      }
+
+      setPage(1);
+      return nextFilters;
+    });
+  }, [searchParams]);
+
   function updateField(event) {
     const { name, value } = event.target;
     setForm((current) => ({ ...current, [name]: value }));
@@ -91,8 +141,11 @@ export default function AdminUsersPage() {
 
   function updateFilter(event) {
     const { name, value } = event.target;
-    setFilters((current) => ({ ...current, [name]: value }));
+    const nextFilters = { ...filters, [name]: value };
+
+    setFilters(nextFilters);
     setPage(1);
+    setSearchParams(buildSearchParamsFromFilters(nextFilters));
   }
 
   async function handleCreateUser(event) {

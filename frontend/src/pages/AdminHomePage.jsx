@@ -1,9 +1,49 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getDashboard } from '../api/adminApi.js';
 
 function formatDate(value) {
   return value ? new Date(value).toLocaleString() : '—';
 }
+
+const METRIC_CARDS = [
+  {
+    getValue: (dashboard) => dashboard?.users?.total ?? 0,
+    label: 'Total users',
+    hint: 'View all users',
+    to: '/admin/users'
+  },
+  {
+    getValue: (dashboard) => dashboard?.users?.active ?? 0,
+    label: 'Active users',
+    hint: 'View active users',
+    to: '/admin/users?status=active'
+  },
+  {
+    getValue: (dashboard) => dashboard?.cases?.total ?? 0,
+    label: 'Total cases',
+    hint: 'View all cases',
+    to: '/admin/cases'
+  },
+  {
+    getValue: (dashboard) => dashboard?.cases?.draft ?? 0,
+    label: 'Draft cases',
+    hint: 'View draft cases',
+    to: '/admin/cases?status=draft'
+  },
+  {
+    getValue: (dashboard) => dashboard?.cases?.submitted ?? 0,
+    label: 'Submitted cases',
+    hint: 'View submitted cases',
+    to: '/admin/cases?status=submitted'
+  },
+  {
+    getValue: (dashboard) => dashboard?.cases?.underReview ?? 0,
+    label: 'Assigned cases',
+    hint: 'View assigned cases',
+    to: '/admin/cases?assignment=assigned'
+  }
+];
 
 export default function AdminHomePage() {
   const [dashboard, setDashboard] = useState(null);
@@ -45,30 +85,18 @@ export default function AdminHomePage() {
       {error ? <p className="error">{error}</p> : null}
 
       <section className="metric-grid">
-        <article className="card metric-card">
-          <span>Total users</span>
-          <strong>{dashboard?.users?.total ?? 0}</strong>
-        </article>
-        <article className="card metric-card">
-          <span>Active users</span>
-          <strong>{dashboard?.users?.active ?? 0}</strong>
-        </article>
-        <article className="card metric-card">
-          <span>Total cases</span>
-          <strong>{dashboard?.cases?.total ?? 0}</strong>
-        </article>
-        <article className="card metric-card">
-          <span>Draft cases</span>
-          <strong>{dashboard?.cases?.draft ?? 0}</strong>
-        </article>
-        <article className="card metric-card">
-          <span>Submitted cases</span>
-          <strong>{dashboard?.cases?.submitted ?? 0}</strong>
-        </article>
-        <article className="card metric-card">
-          <span>Assigned cases</span>
-          <strong>{dashboard?.cases?.underReview ?? 0}</strong>
-        </article>
+        {METRIC_CARDS.map((metric) => (
+          <Link
+            aria-label={`${metric.hint}: ${metric.getValue(dashboard)}`}
+            className="card metric-card metric-link"
+            key={metric.label}
+            to={metric.to}
+          >
+            <span>{metric.label}</span>
+            <strong>{metric.getValue(dashboard)}</strong>
+            <small>{metric.hint}</small>
+          </Link>
+        ))}
       </section>
 
       <section className="card stack">

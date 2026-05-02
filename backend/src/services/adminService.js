@@ -6,6 +6,7 @@ import { User } from '../models/User.js';
 import { AppError } from '../utils/appError.js';
 import { writeAuditLog, listAuditLogs } from './auditService.js';
 import { getSystemSettings, updateSystemSettings } from './systemSettingsService.js';
+import { getEffectiveFormConfig, updateFieldOverride } from './formConfigService.js';
 
 function serializeReviewer(user) {
   if (!user) {
@@ -77,11 +78,19 @@ export async function getDashboardStats() {
   };
 }
 
-export async function listCases({ status = '', reviewerId = '' } = {}) {
+export async function listCases({ assignment = '', status = '', reviewerId = '' } = {}) {
   const query = {};
 
   if (status) {
     query.status = status;
+  }
+
+  if (assignment === 'assigned') {
+    query.assignedReviewer = { $exists: true, $ne: null };
+  }
+
+  if (assignment === 'unassigned') {
+    query.assignedReviewer = null;
   }
 
   if (reviewerId) {
@@ -157,11 +166,13 @@ export async function listReviewers() {
   return reviewers.map((reviewer) => reviewer.toAuthJSON());
 }
 
-export function getFormConfigurationSummary() {
+export async function getFormConfigurationSummary() {
+  const config = await getEffectiveFormConfig({ includeDisabled: true });
+
   return {
-    formId: aeCaseFormConfig.formId,
-    version: aeCaseFormConfig.version,
-    sections: aeCaseFormConfig.sections.map((section) => ({
+    formId: config.formId,
+    version: config.version,
+    sections: config.sections.map((section) => ({
       id: section.id,
       label: section.label,
       modelPath: section.modelPath,
@@ -177,6 +188,17 @@ export function getFormConfigurationSummary() {
       }))
     }))
   };
+}
+
+export async function updateFormFieldConfiguration(payload = {}, actor = null) {
+  await updateFieldOverride({
+    sectionId: payload.sectionId,
+    fieldPath: payload.fieldPath,
+    required: payload.required,
+    enabled: payload.enabled
+  }, actor);
+
+  return getFormConfigurationSummary();
 }
 
 export async function getAdminSettings() {

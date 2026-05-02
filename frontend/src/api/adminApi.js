@@ -49,6 +49,11 @@ export async function getFormConfiguration() {
   return unwrapResponse(response);
 }
 
+export async function updateFormFieldConfiguration(payload) {
+  const response = await api.patch('/api/admin/form-config/field', payload);
+  return unwrapResponse(response);
+}
+
 export async function listAuditLogs() {
   const response = await api.get('/api/admin/audit-logs');
   return unwrapResponse(response);
