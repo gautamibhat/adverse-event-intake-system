@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import * as caseConstants from '../constants/referenceData.js';
 import { randomUUID } from 'crypto';
+import { AttachmentSchema } from './Attachment.js';
 
 const { Schema } = mongoose;
 
@@ -206,19 +207,6 @@ const SummarySchema = new Schema(
     reportercomment: { type: String, trim: true, default: '' },
     senderdiagnosis: { type: String, trim: true, default: '' },
     sendercomment: { type: String, trim: true, default: '' },
-  },
-  { _id: false }
-);
-
-const AttachmentSchema = new Schema(
-  {
-    fileName: { type: String, trim: true, default: '' },
-    fileType: { type: String, trim: true, default: '' },
-    mimeType: { type: String, trim: true, default: '' },
-    storageKey: { type: String, trim: true, default: '' },
-    description: { type: String, trim: true, default: '' },
-    uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
-    uploadedAt: { type: Date, default: Date.now }
   },
   { _id: false }
 );

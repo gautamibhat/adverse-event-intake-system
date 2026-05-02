@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { getDefaultPathForUser } from '../auth/redirects.js';
 
 export default function LoginPage() {
-  const { authenticated, signIn } = useAuth();
+  const { authenticated, signIn, user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
@@ -11,7 +12,7 @@ export default function LoginPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
-  const redirectTo = location.state?.from?.pathname || '/reviewer';
+  const redirectTo = location.state?.from?.pathname || getDefaultPathForUser(user);
 
   if (authenticated) {
     return <Navigate to={redirectTo} replace />;
@@ -23,8 +24,9 @@ export default function LoginPage() {
     setError('');
 
     try {
-      await signIn({ email, password });
-      navigate(redirectTo, { replace: true });
+      const nextSession = await signIn({ email, password });
+      const nextPath = location.state?.from?.pathname || getDefaultPathForUser(nextSession.user);
+      navigate(nextPath, { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to sign in.');
     } finally {

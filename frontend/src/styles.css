@@ -14,21 +14,35 @@ body {
   margin: 0;
 }
 
+.root-shell {
+  min-height: 100vh;
+  padding: 1rem;
+}
+
 .page {
   max-width: 960px;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 0;
 }
 
 .app-shell {
   display: flex;
-  min-height: 100vh;
+  min-height: calc(100vh - 88px);
+  margin: 0 -1rem -1rem;
+}
+
+.app-shell.guest-shell {
+  margin: 0;
 }
 
 .content-shell {
   flex: 1;
   min-width: 0;
   padding: 1rem;
+}
+
+.guest-shell .content-shell {
+  padding: 0;
 }
 
 .content-shell main {
@@ -42,6 +56,14 @@ body {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 1rem;
+}
+
+.page-header {
+  margin-bottom: 1rem;
+}
+
+.page-header h2 {
+  margin: 0;
 }
 
 nav {
@@ -145,13 +167,71 @@ nav a {
 
 .auth-page {
   display: grid;
-  min-height: 100vh;
+  min-height: calc(100vh - 88px);
   place-items: center;
-  padding: 1rem;
+  padding: 0;
 }
 
 .auth-card {
   width: min(100%, 420px);
+}
+
+.landing-page {
+  align-items: center;
+  display: flex;
+  min-height: calc(100vh - 88px);
+  padding: 0;
+}
+
+.landing-panel {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0 auto;
+  max-width: 900px;
+  width: 100%;
+}
+
+.landing-copy {
+  max-width: 640px;
+}
+
+.landing-copy h1 {
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  line-height: 1.05;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.landing-copy p {
+  margin: 0;
+}
+
+.landing-options {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.landing-option {
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 140px;
+  text-decoration: none;
+}
+
+.landing-option:hover {
+  border-color: #9fb2c7;
+}
+
+.landing-option span {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.landing-option small {
+  color: #5f6b7a;
+  font-size: 0.92rem;
 }
 
 .admin-form {

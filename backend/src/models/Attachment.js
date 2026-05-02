@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-const AttachmentSchema = new mongoose.Schema(
+export const AttachmentSchema = new mongoose.Schema(
   {
     caseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Case', required: true, index: true },
     fileName: { type: String, required: true },
@@ -13,4 +13,4 @@ const AttachmentSchema = new mongoose.Schema(
 );
 
 // TODO: Replace local URI pattern with cloud storage integration.
-export const Attachment = mongoose.model('Attachment', AttachmentSchema);
+// export const Attachment = mongoose.model('Attachment', AttachmentSchema);
