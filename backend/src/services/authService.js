@@ -26,6 +26,7 @@ function createToken(user, type, ttlSeconds) {
     name: user.name,
     role: user.role,
     permissions: user.permissions,
+    mustChangePassword: user.mustChangePassword,
     iat: now,
     exp: now + ttlSeconds
   };
@@ -57,7 +58,7 @@ function verifyToken(token, expectedType) {
     throw new AppError('Invalid authentication token', 401);
   }
 
-  if (!payload.exp || payload.exp < now) {
+  if (!payload.exp || payload.exp <= now) {
     throw new AppError('Authentication token expired', 401);
   }
 
@@ -74,12 +75,12 @@ export async function authenticateCredentials(email, password) {
   return user.toAuthJSON();
 }
 
-export function createAccessToken(user) {
-  return createToken(user, 'access', env.accessTokenTtlSeconds);
+export function createAccessToken(user, ttlSeconds = env.accessTokenTtlSeconds) {
+  return createToken(user, 'access', ttlSeconds);
 }
 
-export function createRefreshToken(user) {
-  return createToken(user, 'refresh', env.refreshTokenTtlSeconds);
+export function createRefreshToken(user, ttlSeconds = env.refreshTokenTtlSeconds) {
+  return createToken(user, 'refresh', ttlSeconds);
 }
 
 export async function verifyAccessToken(token) {

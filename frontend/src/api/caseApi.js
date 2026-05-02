@@ -16,17 +16,26 @@ export async function createAndSaveDraftCase(payload) {
   return unwrapResponse(response);
 }
 
-export async function updateDraftCase(caseNumber, payload) {
-  const response = await api.put(`${API_BASE_URL}/${caseNumber}`, payload);
+export async function retrieveDraft(caseId, draftToken) {
+  const response = await api.post(`${API_BASE_URL}/draft/retrieve`, {
+    caseId,
+    draftToken
+  });
   return unwrapResponse(response);
 }
 
-export async function getCase(caseNumber) {
-  const response = await api.get(`${API_BASE_URL}/${caseNumber}`);
+export async function updateDraftCase(caseNumber, payload, draftToken) {
+  const response = await api.put(`${API_BASE_URL}/${caseNumber}`, {
+    data: payload,
+    draftToken
+  });
   return unwrapResponse(response);
 }
 
-export async function submitCase(caseNumber) {
-  const response = await api.post(`${API_BASE_URL}/${caseNumber}/submit`);
+export async function submitCase(caseNumber, draftToken, payload = {}) {
+  const response = await api.post(`${API_BASE_URL}/${caseNumber}/submit`, {
+    data: payload,
+    draftToken
+  });
   return unwrapResponse(response);
 }

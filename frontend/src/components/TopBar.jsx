@@ -10,7 +10,7 @@ export default function TopBar({ title }) {
   async function handleLogout() {
     await signOut();
     setMenuOpen(false);
-    navigate('/consumer');
+    navigate('/');
   }
 
   return (

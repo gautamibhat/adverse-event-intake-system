@@ -16,6 +16,11 @@ export async function login(credentials) {
   return applySession(response);
 }
 
+export async function changePassword(payload) {
+  const response = await api.post('/api/auth/change-password', payload);
+  return applySession(response);
+}
+
 export async function logout() {
   await api.post('/api/auth/logout');
   setAccessToken('');

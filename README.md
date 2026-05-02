@@ -120,10 +120,55 @@ Role values are defined in `backend/src/constants/auth.js`:
 - `reviewer`
 - `admin`
 
-Development login users are seeded into MongoDB on backend startup unless `SEED_DEV_USERS=false`:
+Optional development login users can be seeded into MongoDB on backend startup with `SEED_DEV_USERS=true`:
 
-- `reviewer@example.com` / `reviewer-password`
-- `admin@example.com` / `admin-password`
+- `reviewer@example.com` / `ReviewerPassword123`
+- `admin@example.com` / `AdminPassword123`
+
+## Bootstrap the first admin
+
+Only admins can create internal users through the application. For an empty database, use the one-time seed script to create the first admin account.
+
+Set these values in `backend/.env`:
+
+```env
+SEED_ADMIN_EMAIL=admin@example.com
+SEED_ADMIN_NAME=Admin User
+SEED_ADMIN_PASSWORD=replace-with-a-temporary-password
+```
+
+Then run:
+
+```bash
+npm run seed:admin
+```
+
+The script connects to MongoDB, creates an active user with the existing `admin` role, and stores a password hash, not the plain password. If a user with `SEED_ADMIN_EMAIL` already exists, it skips creation.
+
+To verify the admin was created, start the app and log in at `/login` with the seeded email/password, or check the `users` collection in MongoDB.
+
+This seed command is only for bootstrapping the first admin. After that, create users from the protected admin module.
+
+Admin-created users are created with temporary passwords and must change them on first login. Temporary and new passwords must be at least 10 characters and include uppercase, lowercase, and number characters. The seed admin is created with `mustChangePassword=false` so the first admin can immediately access the admin module.
+
+## Reset an admin password
+
+If an existing admin password is forgotten, use the local reset script. This does not create a public reset endpoint.
+
+Set these values in `backend/.env`:
+
+```env
+RESET_ADMIN_EMAIL=admin@example.com
+RESET_ADMIN_PASSWORD=replace-with-a-temporary-password
+```
+
+Then run:
+
+```bash
+npm run reset:admin-password
+```
+
+The script finds the existing `admin` user by email, hashes the temporary password, reactivates the account, and sets `mustChangePassword=true`. After logging in with the temporary password, the admin must choose a new password.
 
 ---
 

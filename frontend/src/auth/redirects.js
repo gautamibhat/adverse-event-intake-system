@@ -5,6 +5,10 @@ const PERMISSIONS = {
 };
 
 export function getDefaultPathForUser(user) {
+  if (user?.mustChangePassword) {
+    return '/change-password';
+  }
+
   const permissions = new Set(user?.permissions ?? []);
 
   if (user?.role === 'admin' || permissions.has(PERMISSIONS.ADMIN_ACCESS)) {

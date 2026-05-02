@@ -1,20 +1,40 @@
 import { Router } from 'express';
 import { PERMISSIONS } from '../constants/auth.js';
-import { createUser, listUsers, updateUser } from '../controllers/adminUserController.js';
-import { authenticateUser, authorizePermissions } from '../middleware/authMiddleware.js';
+import {
+  assignCase,
+  createUser,
+  getCaseDetails,
+  getDashboard,
+  getFormConfiguration,
+  getSettings,
+  listAuditLogs,
+  listCases,
+  listReviewers,
+  listUsers,
+  updateSettings,
+  updateUser
+} from '../controllers/adminController.js';
+import { authenticateUser, authorizePermissions, requirePasswordChangeComplete } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
-router.use(authenticateUser, authorizePermissions([PERMISSIONS.ADMIN_ACCESS]));
+router.use(
+  authenticateUser,
+  requirePasswordChangeComplete,
+  authorizePermissions([PERMISSIONS.ADMIN_ACCESS])
+);
 
-router.get('/summary', (_req, res) => {
-  res.status(200).json({
-    message: 'Admin API access granted'
-  });
-});
-
+router.get('/dashboard', getDashboard);
 router.get('/users', listUsers);
 router.post('/users', authorizePermissions([PERMISSIONS.USER_MANAGE]), createUser);
 router.put('/users/:userId', authorizePermissions([PERMISSIONS.USER_MANAGE]), updateUser);
+router.get('/reviewers', listReviewers);
+router.get('/cases', listCases);
+router.get('/cases/:caseNumber', getCaseDetails);
+router.put('/cases/:caseNumber/assignment', assignCase);
+router.get('/form-config', getFormConfiguration);
+router.get('/audit-logs', listAuditLogs);
+router.get('/settings', getSettings);
+router.put('/settings', updateSettings);
 
 export default router;

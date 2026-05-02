@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getCase, createAndSaveDraftCase, updateDraftCase, submitCase } from '../controllers/caseController.js';
+import { createAndSaveDraftCase, retrieveDraft, updateDraftCase, submitCase } from '../controllers/caseController.js';
 import { aeCaseFormConfig } from '../config/consumerFieldConfig.js';
 
 const router = Router();
@@ -16,11 +16,11 @@ router.get('/ae-case-form-config', (_req, res) => {
 // a unique case number as part of draft creation.
 router.post('/draft', createAndSaveDraftCase);
 
+// Retrieve a guest draft with the case ID and draft token.
+router.post('/draft/retrieve', retrieveDraft);
+
 // Edit an existing draft or case for editing/review.
 router.put('/:caseNumber', updateDraftCase);
-
-// Load an existing draft or case for editing/review.
-router.get('/:caseNumber', getCase);
 
 // Submit an existing draft/case.
 router.post('/:caseNumber/submit', submitCase);

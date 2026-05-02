@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { getDefaultPathForUser } from '../auth/redirects.js';
 
 export default function LoginPage() {
-  const { authenticated, signIn, user } = useAuth();
+  const { authenticated, message, signIn, user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
@@ -13,9 +13,10 @@ export default function LoginPage() {
   const [error, setError] = useState('');
 
   const redirectTo = location.state?.from?.pathname || getDefaultPathForUser(user);
+  const sessionMessage = location.state?.message || message;
 
   if (authenticated) {
-    return <Navigate to={redirectTo} replace />;
+    return <Navigate to={user?.mustChangePassword ? '/change-password' : redirectTo} replace />;
   }
 
   async function handleSubmit(event) {
@@ -42,6 +43,7 @@ export default function LoginPage() {
           <p className="helper">Internal reviewer and admin access only.</p>
         </div>
 
+        {sessionMessage && !error ? <p className="error">{sessionMessage}</p> : null}
         {error ? <p className="error">{error}</p> : null}
 
         <label className="field">

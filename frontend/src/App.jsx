@@ -5,6 +5,12 @@ import AdminLayout from './layouts/AdminLayout.jsx';
 import ConsumerWizardPage from './pages/ConsumerWizardPage.jsx';
 import ReviewerHomePage from './pages/ReviewerHomePage.jsx';
 import AdminHomePage from './pages/AdminHomePage.jsx';
+import AdminAuditLogsPage from './pages/AdminAuditLogsPage.jsx';
+import AdminCasesPage from './pages/AdminCasesPage.jsx';
+import AdminFormConfigPage from './pages/AdminFormConfigPage.jsx';
+import AdminSettingsPage from './pages/AdminSettingsPage.jsx';
+import AdminUsersPage from './pages/AdminUsersPage.jsx';
+import ChangePasswordPage from './pages/ChangePasswordPage.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import UnauthorizedPage from './pages/UnauthorizedPage.jsx';
@@ -20,24 +26,34 @@ export default function App() {
   return (
     <div className="root-shell">
       <TopBar title="AE Assist" />
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/unauthorized" element={<UnauthorizedPage />} />
-        <Route path="/consumer" element={<ConsumerLayout />}>
-          <Route index element={<ConsumerWizardPage />} />
-        </Route>
-        <Route element={<ProtectedRoute permissions={[PERMISSIONS.CASE_REVIEW]} />}>
-          <Route path="/reviewer" element={<ReviewerLayout />}>
-            <Route index element={<ReviewerHomePage />} />
+      <div className="route-shell">
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/unauthorized" element={<UnauthorizedPage />} />
+          <Route element={<ProtectedRoute allowPasswordChangeRequired />}>
+            <Route path="/change-password" element={<ChangePasswordPage />} />
           </Route>
-        </Route>
-        <Route element={<ProtectedRoute permissions={[PERMISSIONS.ADMIN_ACCESS]} />}>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route index element={<AdminHomePage />} />
+          <Route path="/consumer" element={<ConsumerLayout />}>
+            <Route index element={<ConsumerWizardPage />} />
           </Route>
-        </Route>
-      </Routes>
+          <Route element={<ProtectedRoute permissions={[PERMISSIONS.CASE_REVIEW]} />}>
+            <Route path="/reviewer" element={<ReviewerLayout />}>
+              <Route index element={<ReviewerHomePage />} />
+            </Route>
+          </Route>
+          <Route element={<ProtectedRoute permissions={[PERMISSIONS.ADMIN_ACCESS]} />}>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<AdminHomePage />} />
+              <Route path="users" element={<AdminUsersPage />} />
+              <Route path="cases" element={<AdminCasesPage />} />
+              <Route path="form-config" element={<AdminFormConfigPage />} />
+              <Route path="audit-logs" element={<AdminAuditLogsPage />} />
+              <Route path="settings" element={<AdminSettingsPage />} />
+            </Route>
+          </Route>
+        </Routes>
+      </div>
     </div>
   );
 }

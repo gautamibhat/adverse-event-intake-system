@@ -52,6 +52,7 @@ const UserSchema = new Schema(
     },
     permissions: { type: [String], default: undefined },
     passwordHash: { type: String, required: true },
+    mustChangePassword: { type: Boolean, default: false },
     active: { type: Boolean, default: true }
   },
   {
@@ -83,7 +84,10 @@ UserSchema.methods.toAuthJSON = function toAuthJSON() {
     role: this.role,
     roles: [this.role],
     permissions,
-    active: this.active
+    mustChangePassword: this.mustChangePassword,
+    active: this.active,
+    createdAt: this.createdAt,
+    updatedAt: this.updatedAt
   };
 };
 

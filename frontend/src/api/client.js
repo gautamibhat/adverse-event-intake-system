@@ -9,8 +9,14 @@ if (!baseURL) {
 }
 
 let accessToken = '';
+let sessionExpiredHandler = null;
 
 const api = axios.create({
+  baseURL,
+  withCredentials: true
+});
+
+const refreshApi = axios.create({
   baseURL,
   withCredentials: true
 });
@@ -26,5 +32,53 @@ api.interceptors.request.use((config) => {
 export function setAccessToken(token = '') {
   accessToken = token;
 }
+
+export function onSessionExpired(handler) {
+  sessionExpiredHandler = handler;
+}
+
+function notifySessionExpired() {
+  setAccessToken('');
+  sessionExpiredHandler?.('Your session has expired. Please log in again.');
+}
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+    const status = error.response?.status;
+    const requestUrl = originalRequest?.url || '';
+    const isAuthRequest = requestUrl.startsWith('/api/auth/');
+
+    if (status !== 401 || originalRequest?._retry || isAuthRequest) {
+      if (status === 401 && !isAuthRequest) {
+        notifySessionExpired();
+      }
+
+      return Promise.reject(error);
+    }
+
+    originalRequest._retry = true;
+    setAccessToken('');
+
+    try {
+      const sessionResponse = await refreshApi.get('/api/auth/me');
+      const session = sessionResponse.data;
+
+      if (!session?.authenticated || !session.accessToken) {
+        notifySessionExpired();
+        return Promise.reject(error);
+      }
+
+      setAccessToken(session.accessToken);
+      originalRequest.headers = originalRequest.headers || {};
+      originalRequest.headers.Authorization = `Bearer ${session.accessToken}`;
+      return api(originalRequest);
+    } catch (_refreshError) {
+      notifySessionExpired();
+      return Promise.reject(error);
+    }
+  }
+);
 
 export default api;

@@ -264,6 +264,10 @@ const CaseSchema = new Schema(
     uuid: { type: String, default: () => randomUUID(), unique: true, index: true },
     casenumber: { type: String, required: true, unique: true, trim: true, index: true },
     status: { type: String, enum: caseConstants.CASE_STATUS, index: true, default: caseConstants.CASE_STATUS_MAP.INCOMPLETE },
+    assignedReviewer: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+    assignedAt: { type: Date, default: null },
+    draftTokenHash: { type: String, default: '', select: false },
+    draftTokenCreatedAt: { type: Date, default: null, select: false },
 
     safetyreport: { type: SafetyReportSchema, default: () => ({}) },
     primarysource: { type: [ReporterSchema], default: [] },

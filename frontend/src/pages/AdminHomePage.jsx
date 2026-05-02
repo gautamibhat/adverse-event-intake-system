@@ -1,134 +1,102 @@
 import { useEffect, useState } from 'react';
-import { createUser, listUsers } from '../api/adminApi.js';
+import { getDashboard } from '../api/adminApi.js';
 
-const INITIAL_FORM = {
-  name: '',
-  email: '',
-  role: 'reviewer',
-  password: ''
-};
+function formatDate(value) {
+  return value ? new Date(value).toLocaleString() : '—';
+}
 
 export default function AdminHomePage() {
-  const [users, setUsers] = useState([]);
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [pending, setPending] = useState(false);
+  const [dashboard, setDashboard] = useState(null);
   const [error, setError] = useState('');
-
-  async function loadUsers() {
-    setPending(true);
-    setError('');
-
-    try {
-      setUsers(await listUsers());
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to load users.');
-    } finally {
-      setPending(false);
-    }
-  }
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadUsers();
+    let active = true;
+
+    getDashboard()
+      .then((data) => {
+        if (active) {
+          setDashboard(data);
+          setError('');
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.response?.data?.message || 'Unable to load admin dashboard.');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  function updateField(event) {
-    const { name, value } = event.target;
-    setForm((current) => ({ ...current, [name]: value }));
-  }
-
-  async function handleCreateUser(event) {
-    event.preventDefault();
-    setPending(true);
-    setError('');
-
-    try {
-      await createUser(form);
-      setForm(INITIAL_FORM);
-      await loadUsers();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to create user.');
-    } finally {
-      setPending(false);
-    }
+  if (loading) {
+    return <section className="card">Loading dashboard...</section>;
   }
 
   return (
     <div className="stack">
-      <section className="card stack">
-        <h2>User management</h2>
+      {error ? <p className="error">{error}</p> : null}
 
-        {error ? <p className="error">{error}</p> : null}
-
-        <form className="admin-form" onSubmit={handleCreateUser}>
-          <label className="field">
-            Name
-            <input name="name" onChange={updateField} required value={form.name} />
-          </label>
-
-          <label className="field">
-            Email
-            <input
-              autoComplete="email"
-              name="email"
-              onChange={updateField}
-              required
-              type="email"
-              value={form.email}
-            />
-          </label>
-
-          <label className="field">
-            Role
-            <select name="role" onChange={updateField} required value={form.role}>
-              <option value="reviewer">Reviewer</option>
-              <option value="admin">Admin</option>
-            </select>
-          </label>
-
-          <label className="field">
-            Temporary password
-            <input
-              autoComplete="new-password"
-              name="password"
-              onChange={updateField}
-              required
-              type="password"
-              value={form.password}
-            />
-          </label>
-
-          <div className="actions">
-            <button disabled={pending} type="submit">
-              {pending ? 'Saving...' : 'Create user'}
-            </button>
-          </div>
-        </form>
+      <section className="metric-grid">
+        <article className="card metric-card">
+          <span>Total users</span>
+          <strong>{dashboard?.users?.total ?? 0}</strong>
+        </article>
+        <article className="card metric-card">
+          <span>Active users</span>
+          <strong>{dashboard?.users?.active ?? 0}</strong>
+        </article>
+        <article className="card metric-card">
+          <span>Total cases</span>
+          <strong>{dashboard?.cases?.total ?? 0}</strong>
+        </article>
+        <article className="card metric-card">
+          <span>Draft cases</span>
+          <strong>{dashboard?.cases?.draft ?? 0}</strong>
+        </article>
+        <article className="card metric-card">
+          <span>Submitted cases</span>
+          <strong>{dashboard?.cases?.submitted ?? 0}</strong>
+        </article>
+        <article className="card metric-card">
+          <span>Assigned cases</span>
+          <strong>{dashboard?.cases?.underReview ?? 0}</strong>
+        </article>
       </section>
 
       <section className="card stack">
-        <h2>Internal users</h2>
-
-        {pending && users.length === 0 ? <p>Loading users...</p> : null}
-
+        <h2>Recent activity</h2>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Status</th>
+                <th>Date</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Entity</th>
               </tr>
             </thead>
             <tbody>
-              {users.map((user) => (
-                <tr key={user.id}>
-                  <td>{user.name}</td>
-                  <td>{user.email}</td>
-                  <td>{user.role}</td>
-                  <td>{user.active ? 'Active' : 'Inactive'}</td>
+              {(dashboard?.recentActivity ?? []).map((log) => (
+                <tr key={log.id}>
+                  <td>{formatDate(log.createdAt)}</td>
+                  <td>{log.actor?.name || log.actor?.role || 'System'}</td>
+                  <td>{log.action}</td>
+                  <td>{log.entityType} {log.entityId}</td>
                 </tr>
               ))}
+              {dashboard?.recentActivity?.length ? null : (
+                <tr>
+                  <td colSpan="4">No activity yet.</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

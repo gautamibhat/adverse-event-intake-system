@@ -3,6 +3,7 @@ import MultiStepIntakeForm from '../components/MultiStepIntakeForm.jsx';
 import {
   getAeCaseFormConfig,
   createAndSaveDraftCase,
+  retrieveDraft,
   updateDraftCase,
   submitCase
 } from '../api/caseApi.js';
@@ -86,8 +87,15 @@ function buildInitialValuesFromConfig(config) {
 }
 
 export default function ConsumerWizardPage() {
+  const [flowMode, setFlowMode] = useState('choose');
   const [caseNumber, setCaseNumber] = useState('');
+  const [draftToken, setDraftToken] = useState('');
+  const [newDraftToken, setNewDraftToken] = useState('');
   const [status, setStatus] = useState('');
+  const [retrievalForm, setRetrievalForm] = useState({
+    caseId: '',
+    draftToken: ''
+  });
 
   const [formConfig, setFormConfig] = useState(null);
   const [initialValues, setInitialValues] = useState(null);
@@ -126,6 +134,47 @@ export default function ConsumerWizardPage() {
   const defaultCaseStatus =
     formConfig?.enums?.CASE_STATUS_MAP?.INCOMPLETE ?? 'Incomplete';
 
+  function handleStartNewReport() {
+    setFlowMode('form');
+    setCaseNumber('');
+    setDraftToken('');
+    setNewDraftToken('');
+    setStatus('');
+    setError('');
+
+    if (formConfig) {
+      setInitialValues(buildInitialValuesFromConfig(formConfig));
+    }
+  }
+
+  async function handleRetrieveDraft(event) {
+    event.preventDefault();
+    setPending(true);
+    setError('');
+    setNewDraftToken('');
+
+    try {
+      const draft = await retrieveDraft(
+        retrievalForm.caseId.trim(),
+        retrievalForm.draftToken.trim()
+      );
+
+      setCaseNumber(draft.casenumber);
+      setDraftToken(retrievalForm.draftToken.trim());
+      setStatus(draft.status || defaultCaseStatus);
+      setInitialValues(draft);
+      setFlowMode('form');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to retrieve draft.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function copyText(text) {
+    await navigator.clipboard?.writeText(text);
+  }
+
   async function handleSaveDraft(values) {
     setPending(true);
     setError('');
@@ -134,10 +183,13 @@ export default function ConsumerWizardPage() {
       let saved;
 
       if (caseNumber) {
-        saved = await updateDraftCase(caseNumber, values);
+        saved = await updateDraftCase(caseNumber, values, draftToken);
       } else {
-        saved = await createAndSaveDraftCase(values);
+        const draft = await createAndSaveDraftCase(values);
+        saved = draft.case;
         setCaseNumber(saved.casenumber);
+        setDraftToken(draft.draftToken);
+        setNewDraftToken(draft.draftToken);
       }
 
       setStatus(saved.status || defaultCaseStatus);
@@ -154,18 +206,25 @@ export default function ConsumerWizardPage() {
 
     try {
       let activeCaseNumber = caseNumber;
+      let activeDraftToken = draftToken;
 
       if (!activeCaseNumber) {
-        const saved = await createAndSaveDraftCase(values);
+        const draft = await createAndSaveDraftCase(values);
+        const saved = draft.case;
 
         activeCaseNumber = saved.casenumber;
+        activeDraftToken = draft.draftToken;
         setCaseNumber(saved.casenumber);
+        setDraftToken(draft.draftToken);
+        setNewDraftToken(draft.draftToken);
         setStatus(saved.status || defaultCaseStatus);
       } else {
-        await updateDraftCase(activeCaseNumber, values);
+        await updateDraftCase(activeCaseNumber, values, activeDraftToken);
       }
 
-      const submitted = await submitCase(activeCaseNumber);
+      const submitted = await submitCase(activeCaseNumber, activeDraftToken, values);
+      setDraftToken('');
+      setNewDraftToken('');
       setStatus(
         submitted.status ||
           formConfig?.enums?.CASE_STATUS_MAP?.SUBMITTED ||
@@ -179,23 +238,112 @@ export default function ConsumerWizardPage() {
   }
 
   return (
-    <div className="stack">
-      <section className="card">
-        <h2>{heading}</h2>
-
-        <p>
-          Status: <strong>{status}</strong>
-        </p>
-
-        <p>
-          This form is rendered dynamically from backend configuration.
-          A draft is created only when you save or submit the case.
-        </p>
+    <div className="consumer-intake stack">
+      <section className="card consumer-choice">
+        <button
+          className={flowMode === 'form' ? 'active' : ''}
+          onClick={handleStartNewReport}
+          type="button"
+        >
+          Start a New Report
+        </button>
+        <button
+          className={flowMode === 'retrieve' ? 'active' : ''}
+          onClick={() => {
+            setFlowMode('retrieve');
+            setError('');
+          }}
+          type="button"
+        >
+          Continue a Saved Draft
+        </button>
       </section>
+
+      {flowMode === 'retrieve' ? (
+        <section className="card stack">
+          <h2>Continue a saved draft</h2>
+          <form className="retrieve-form" onSubmit={handleRetrieveDraft}>
+            <label className="field">
+              Case ID
+              <input
+                onChange={(event) =>
+                  setRetrievalForm((current) => ({
+                    ...current,
+                    caseId: event.target.value
+                  }))
+                }
+                required
+                value={retrievalForm.caseId}
+              />
+            </label>
+            <label className="field">
+              Draft token
+              <input
+                onChange={(event) =>
+                  setRetrievalForm((current) => ({
+                    ...current,
+                    draftToken: event.target.value
+                  }))
+                }
+                required
+                value={retrievalForm.draftToken}
+              />
+            </label>
+            <div className="actions">
+              <button disabled={pending} type="submit">
+                {pending ? 'Retrieving...' : 'Retrieve Draft'}
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : null}
+
+      {flowMode === 'choose' ? (
+        <section className="card">
+          <p>Start a new adverse event report, or retrieve a saved draft using your case ID and draft token.</p>
+        </section>
+      ) : null}
+
+      {flowMode === 'form' ? (
+        <section className="card consumer-summary">
+          <div>
+            <h2>{heading}</h2>
+            <p className="helper">
+              A draft is created only when you save or submit the case.
+            </p>
+          </div>
+
+          <p className="status-pill">
+            Status: <strong>{status || defaultCaseStatus}</strong>
+          </p>
+        </section>
+      ) : null}
+
+      {flowMode === 'form' && newDraftToken ? (
+        <section className="card token-notice stack">
+          <strong>Save this case ID and draft token.</strong>
+          <p>
+            You will need both to continue this draft later. For security reasons,
+            the draft token cannot be shown again.
+          </p>
+          <div className="token-grid">
+            <div>
+              <span className="helper">Case ID</span>
+              <code>{caseNumber}</code>
+              <button type="button" onClick={() => copyText(caseNumber)}>Copy</button>
+            </div>
+            <div>
+              <span className="helper">Draft token</span>
+              <code>{newDraftToken}</code>
+              <button type="button" onClick={() => copyText(newDraftToken)}>Copy</button>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       {error ? <p className="error">{error}</p> : null}
 
-      {!formConfig || !initialValues ? (
+      {flowMode !== 'form' ? null : !formConfig || !initialValues ? (
         <section className="card">
           <p>Loading form...</p>
         </section>

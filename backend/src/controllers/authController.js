@@ -7,13 +7,16 @@ import {
   verifyAccessToken,
   verifyRefreshToken
 } from '../services/authService.js';
+import { writeAuditLog } from '../services/auditService.js';
+import { changeOwnPassword } from '../services/userService.js';
+import { getSystemSettings } from '../services/systemSettingsService.js';
 
-function refreshCookieOptions() {
+function refreshCookieOptions(refreshTokenTtlSeconds = env.refreshTokenTtlSeconds) {
   return {
     httpOnly: true,
     secure: env.nodeEnv === 'production',
     sameSite: 'lax',
-    maxAge: env.refreshTokenTtlSeconds * 1000,
+    maxAge: refreshTokenTtlSeconds * 1000,
     path: '/api/auth'
   };
 }
@@ -42,10 +45,21 @@ function buildSessionPayload(user = null, accessToken = null) {
 export async function login(req, res, next) {
   try {
     const user = await authenticateCredentials(req.body?.email, req.body?.password);
-    const accessToken = createAccessToken(user);
-    const refreshToken = createRefreshToken(user);
+    const settings = await getSystemSettings();
+    const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
+    const refreshToken = createRefreshToken(user, settings.session.refreshTokenTtlSeconds);
 
-    res.cookie(env.refreshTokenCookieName, refreshToken, refreshCookieOptions());
+    res.cookie(
+      env.refreshTokenCookieName,
+      refreshToken,
+      refreshCookieOptions(settings.session.refreshTokenTtlSeconds)
+    );
+    await writeAuditLog({
+      actor: user,
+      action: 'user_login',
+      entityType: 'user',
+      entityId: user.id
+    });
     res.status(200).json(buildSessionPayload(user, accessToken));
   } catch (error) {
     next(error);
@@ -74,7 +88,8 @@ export async function getCurrentUser(req, res, next) {
     }
 
     user = await verifyRefreshToken(refreshToken);
-    const accessToken = createAccessToken(user);
+    const settings = await getSystemSettings();
+    const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
 
     res.status(200).json(buildSessionPayload(user, accessToken));
   } catch (error) {
@@ -89,4 +104,26 @@ export function getPublicNavigation(_req, res) {
     user: null,
     navigation: getNavigationForUser()
   });
+}
+
+export async function changePassword(req, res, next) {
+  try {
+    const user = await changeOwnPassword(
+      req.user.id,
+      req.body?.currentPassword,
+      req.body?.newPassword
+    );
+    const settings = await getSystemSettings();
+    const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
+    const refreshToken = createRefreshToken(user, settings.session.refreshTokenTtlSeconds);
+
+    res.cookie(
+      env.refreshTokenCookieName,
+      refreshToken,
+      refreshCookieOptions(settings.session.refreshTokenTtlSeconds)
+    );
+    res.status(200).json(buildSessionPayload(user, accessToken));
+  } catch (error) {
+    next(error);
+  }
 }

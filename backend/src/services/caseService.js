@@ -1,10 +1,11 @@
-import { randomUUID } from 'crypto';
+import crypto, { randomUUID } from 'crypto';
 import { Case } from '../models/Case.js';
 import { AppError } from '../utils/appError.js';
 import { writeAuditLog } from './auditService.js';
 import { validateCaseForSubmission } from './caseValidationService.js';
 import { evaluateCaseFlags } from './caseStatusService.js';
 import { CASE_STATUS_MAP } from '../constants/referenceData.js';
+import { getSystemSettings } from './systemSettingsService.js';
 
 const CASE_WRITABLE_SECTIONS = [
   'safetyreport',
@@ -29,10 +30,14 @@ const SYSTEM_FIELDS = new Set([
   'uuid',
   'casenumber',
   'status',
+  'draftTokenHash',
+  'draftTokenCreatedAt',
   'auditTrail',
   'createdAt',
   'updatedAt'
 ]);
+
+const DRAFT_TOKEN_BYTES = 24;
 
 function generateCaseNumber() {
   return `AE-${new Date().getFullYear()}-${randomUUID()
@@ -40,9 +45,108 @@ function generateCaseNumber() {
     .toUpperCase()}`;
 }
 
+function generateDraftToken() {
+  return crypto.randomBytes(DRAFT_TOKEN_BYTES).toString('base64url');
+}
+
+function hashDraftToken(draftToken = '') {
+  return crypto
+    .createHash('sha256')
+    .update(String(draftToken))
+    .digest('hex');
+}
+
+function tokenMatches(storedHash = '', draftToken = '') {
+  const candidateHash = hashDraftToken(draftToken);
+
+  return (
+    storedHash.length === candidateHash.length &&
+    crypto.timingSafeEqual(Buffer.from(storedHash), Buffer.from(candidateHash))
+  );
+}
+
+function isSubmitted(caseDoc) {
+  return caseDoc?.status === CASE_STATUS_MAP.SUBMITTED;
+}
+
+function toSafeCaseResponse(caseDoc) {
+  const plainCase = typeof caseDoc.toObject === 'function'
+    ? caseDoc.toObject()
+    : { ...caseDoc };
+
+  removeInternalFields(plainCase);
+
+  return plainCase;
+}
+
+function removeInternalFields(value) {
+  if (!value || typeof value !== 'object') {
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    value.forEach((item) => removeInternalFields(item));
+    return;
+  }
+
+  delete value._id;
+  delete value.__v;
+  delete value.uuid;
+  delete value.caseId;
+  delete value.draftTokenHash;
+  delete value.draftTokenCreatedAt;
+  delete value.auditTrail;
+
+  Object.values(value).forEach((item) => removeInternalFields(item));
+}
+
+async function getDraftCaseWithToken(caseId = '', draftToken = '') {
+  const settings = await getSystemSettings();
+
+  if (!caseId || (settings.draft.tokenRequired && !draftToken)) {
+    throw new AppError('Case ID and draft token are required', 400);
+  }
+
+  const caseDoc = await Case.findOne({ casenumber: caseId }).select('+draftTokenHash +draftTokenCreatedAt');
+
+  if (!caseDoc) {
+    throw new AppError('Draft case not found', 404);
+  }
+
+  if (isSubmitted(caseDoc)) {
+    throw new AppError('This case has already been submitted and cannot be edited.', 400);
+  }
+
+  if (isDraftExpired(caseDoc, settings.draft.expiryDays)) {
+    throw new AppError('This draft has expired and can no longer be edited.', 400);
+  }
+
+  if (
+    settings.draft.tokenRequired &&
+    (!caseDoc.draftTokenHash || !tokenMatches(caseDoc.draftTokenHash, draftToken))
+  ) {
+    throw new AppError('Invalid case ID or draft token', 401);
+  }
+
+  return caseDoc;
+}
+
+function isDraftExpired(caseDoc, expiryDays) {
+  if (!expiryDays || !caseDoc?.draftTokenCreatedAt) {
+    return false;
+  }
+
+  const expiresAt = new Date(caseDoc.draftTokenCreatedAt).getTime() + expiryDays * 24 * 60 * 60 * 1000;
+
+  return Date.now() > expiresAt;
+}
+
 async function createDraftCase() {
+  const draftToken = generateDraftToken();
   const draft = await Case.create({
     casenumber: generateCaseNumber(),
+    draftTokenHash: hashDraftToken(draftToken),
+    draftTokenCreatedAt: new Date(),
 
     status: CASE_STATUS_MAP.INCOMPLETE,
 
@@ -83,11 +187,12 @@ async function createDraftCase() {
     }
   });
 
-  return draft;
+  return { caseDoc: draft, draftToken };
 }
 
 export async function saveDraftIntake(payload = {}) {
-  var caseDoc = await createDraftCase();
+  const draft = await createDraftCase();
+  var caseDoc = draft.caseDoc;
 
   if (!caseDoc) {
     throw new AppError('Failed to create draft case', 500);
@@ -106,15 +211,14 @@ export async function saveDraftIntake(payload = {}) {
     }
   });
 
-  return caseDoc;
+  return {
+    case: toSafeCaseResponse(caseDoc),
+    draftToken: draft.draftToken
+  };
 }
 
-export async function updateSavedDraft(caseId = '', payload = {}) {
-  var caseDoc = await Case.findOne({ casenumber: caseId });
-
-  if (!caseDoc) {
-    throw new AppError('Case not found', 404);
-  }
+export async function updateSavedDraft(caseId = '', payload = {}, draftToken = '') {
+  var caseDoc = await getDraftCaseWithToken(caseId, draftToken);
 
   caseDoc = updateCaseWithPayload(caseDoc, payload);
 
@@ -129,21 +233,18 @@ export async function updateSavedDraft(caseId = '', payload = {}) {
     }
   });
 
-  return caseDoc;
+  return toSafeCaseResponse(caseDoc);
 }
 
-export async function submitCase(caseId = '', payload = {}) {
+export async function submitCase(caseId = '', payload = {}, draftToken = '') {
   let caseDoc;
 
   if (caseId) {
-    caseDoc = await Case.findOne({ casenumber: caseId });
-
-    if (!caseDoc) {
-      throw new AppError('Case not found', 404);
-    }
+    caseDoc = await getDraftCaseWithToken(caseId, draftToken);
 
   } else {
-    caseDoc = await createDraftCase();
+    const draft = await createDraftCase();
+    caseDoc = draft.caseDoc;
 
     if (!caseDoc) {
       throw new AppError('Failed to create draft case', 500);
@@ -166,6 +267,7 @@ export async function submitCase(caseId = '', payload = {}) {
   }
 
   caseDoc.status = CASE_STATUS_MAP.SUBMITTED;
+  caseDoc.draftTokenHash = '';
 
   await caseDoc.save();
 
@@ -178,7 +280,7 @@ export async function submitCase(caseId = '', payload = {}) {
     }
   });
 
-  return caseDoc;
+  return toSafeCaseResponse(caseDoc);
 }
 
 export async function getCaseById(caseId) {
@@ -189,6 +291,12 @@ export async function getCaseById(caseId) {
   }
 
   return caseDoc;
+}
+
+export async function retrieveDraft(caseId = '', draftToken = '') {
+  const caseDoc = await getDraftCaseWithToken(caseId, draftToken);
+
+  return toSafeCaseResponse(caseDoc);
 }
 
 function updateCaseWithPayload(caseDoc, payload) {
@@ -341,7 +449,10 @@ function normalizeScalarValue(value, schemaType) {
         return null;
       }
 
-      return value;
+      {
+        const dateValue = value instanceof Date ? value : new Date(value);
+        return Number.isNaN(dateValue.getTime()) ? null : dateValue;
+      }
 
     case 'ObjectID':
     case 'ObjectId':

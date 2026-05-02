@@ -1,8 +1,8 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
 
-export default function ProtectedRoute({ permissions = [] }) {
-  const { authenticated, loading, user } = useAuth();
+export default function ProtectedRoute({ allowPasswordChangeRequired = false, permissions = [] }) {
+  const { authenticated, loading, message, user } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -16,7 +16,11 @@ export default function ProtectedRoute({ permissions = [] }) {
   }
 
   if (!authenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <Navigate to="/login" replace state={{ from: location, message }} />;
+  }
+
+  if (user?.mustChangePassword && !allowPasswordChangeRequired) {
+    return <Navigate to="/change-password" replace state={{ from: location }} />;
   }
 
   const userPermissions = new Set(user?.permissions ?? []);

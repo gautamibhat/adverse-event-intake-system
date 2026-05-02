@@ -56,3 +56,17 @@ export function authorizePermissions(requiredPermissions = []) {
     next();
   };
 }
+
+export function requirePasswordChangeComplete(req, _res, next) {
+  if (!req.user) {
+    return next(new AppError('Authentication required', 401));
+  }
+
+  if (req.user.mustChangePassword) {
+    return next(new AppError('Password change required', 403, {
+      code: 'PASSWORD_CHANGE_REQUIRED'
+    }));
+  }
+
+  next();
+}

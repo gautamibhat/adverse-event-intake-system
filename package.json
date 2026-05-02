@@ -11,7 +11,9 @@
     "dev:backend": "npm run dev -w backend",
     "dev:frontend": "npm run dev -w frontend",
     "install:all": "npm install --workspaces",
-    "lint": "echo \"TODO: add linting\""
+    "lint": "echo \"TODO: add linting\"",
+    "seed:admin": "npm run seed:admin -w backend",
+    "reset:admin-password": "npm run reset:admin-password -w backend"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
