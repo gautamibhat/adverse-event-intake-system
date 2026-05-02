@@ -258,6 +258,16 @@ const ConsentSchema = new Schema(
   { _id: false }
 );
 
+const ReviewerReviewSchema = new Schema(
+  {
+    reviewerNotes: { type: String, trim: true, default: '' },
+    reviewOutcome: { type: String, trim: true, default: '' },
+    reviewedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    reviewedAt: { type: Date, default: null }
+  },
+  { _id: false }
+);
+
 
 const CaseSchema = new Schema(
   {
@@ -284,6 +294,7 @@ const CaseSchema = new Schema(
     
     attachments: { type: [AttachmentSchema], default: [] },
     consent: { type: ConsentSchema, default: () => ({}) },
+    reviewerReview: { type: ReviewerReviewSchema, default: () => ({}) },
     auditTrail: { type: [AuditTrailSchema], default: [] }
   },
   {

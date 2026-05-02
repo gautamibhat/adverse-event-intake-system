@@ -144,6 +144,31 @@ export function evaluateCaseFlags(caseDoc) {
   };
 }
 
+export function getMinimumValidChecklist(caseDoc) {
+  return [
+    {
+      key: 'reporter',
+      label: 'Reporter present',
+      complete: hasIdentifiablePrimarySource(caseDoc.primarysource)
+    },
+    {
+      key: 'patient',
+      label: 'Patient present',
+      complete: hasIdentifiablePatient(caseDoc.patient)
+    },
+    {
+      key: 'suspectProduct',
+      label: 'Suspect product present',
+      complete: hasSuspectDrug(caseDoc.drugs)
+    },
+    {
+      key: 'reactionOrDeath',
+      label: 'Reaction/event or death detail present',
+      complete: hasAdverseEventOrDeath(caseDoc)
+    }
+  ];
+}
+
 function hasAnyValue(source = {}, fieldNames = []) {
   if (!source || typeof source !== 'object') {
     return false;

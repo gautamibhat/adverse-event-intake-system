@@ -10,8 +10,8 @@ const NAV_ITEMS = [
   },
   {
     id: 'reviewer-workspace',
-    label: 'Reviewer',
-    path: '/reviewer',
+    label: 'Reviewer Cases',
+    path: '/reviewer/cases',
     permission: PERMISSIONS.CASE_REVIEW
   },
   {

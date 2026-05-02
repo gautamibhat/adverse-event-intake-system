@@ -4,6 +4,8 @@ import ReviewerLayout from './layouts/ReviewerLayout.jsx';
 import AdminLayout from './layouts/AdminLayout.jsx';
 import ConsumerWizardPage from './pages/ConsumerWizardPage.jsx';
 import ReviewerHomePage from './pages/ReviewerHomePage.jsx';
+import ReviewerCaseDetailPage from './pages/ReviewerCaseDetailPage.jsx';
+import ReviewerCasesPage from './pages/ReviewerCasesPage.jsx';
 import AdminHomePage from './pages/AdminHomePage.jsx';
 import AdminAuditLogsPage from './pages/AdminAuditLogsPage.jsx';
 import AdminCasesPage from './pages/AdminCasesPage.jsx';
@@ -40,6 +42,8 @@ export default function App() {
           <Route element={<ProtectedRoute permissions={[PERMISSIONS.CASE_REVIEW]} />}>
             <Route path="/reviewer" element={<ReviewerLayout />}>
               <Route index element={<ReviewerHomePage />} />
+              <Route path="cases" element={<ReviewerCasesPage />} />
+              <Route path="cases/:id" element={<ReviewerCaseDetailPage />} />
             </Route>
           </Route>
           <Route element={<ProtectedRoute permissions={[PERMISSIONS.ADMIN_ACCESS]} />}>
