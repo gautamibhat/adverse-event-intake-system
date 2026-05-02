@@ -16,7 +16,9 @@ AE Assist is a **consumer-first adverse event intake starter application**. This
 - Express + MongoDB + Mongoose backend foundation
 - Route/controller/service/model layering
 - Centralized error handling and request validation
-- Role-aware middleware placeholder (`x-user-role` header)
+- Auth foundation for internal reviewer/admin users
+- Role/permission middleware for protected APIs
+- Backend-driven navigation config
 - Core schemas: case, attachment, follow-up request, audit log, optional reporter PII
 - React + Vite frontend with portal shells (consumer/reviewer/admin)
 - Consumer multi-step wizard shell and review-before-submit page
@@ -25,7 +27,7 @@ AE Assist is a **consumer-first adverse event intake starter application**. This
 
 ## Scope intentionally excluded for now
 
-- Advanced authentication/authorization flows
+- Persisted user management and password reset flows
 - Full reviewer dashboard and admin features
 - Production file storage integration
 - Duplicate detection engine
@@ -99,18 +101,35 @@ AE Assist is a **consumer-first adverse event intake starter application**. This
 
 ## Minimal API endpoints
 
-- `POST /cases/draft` → create draft case
-- `PUT /cases/:caseId/intake` → save intake sections
-- `POST /cases/:caseId/submit` → submit case
-- `GET /cases/:caseId` → fetch case
+- `GET /api/auth/me` → current user, permissions, and navigation config
+- `POST /api/auth/login` → internal user login
+- `POST /api/auth/logout` → clear refresh cookie
+- `GET /api/cases/ae-case-form-config` → public intake config
+- `POST /api/cases/draft` → public create draft case
+- `PUT /api/cases/:caseId` → public save intake sections
+- `POST /api/cases/:caseId/submit` → public submit case
+- `GET /api/cases/:caseId` → fetch case
 
-Use header `x-user-role` (`consumer`, `reviewer`, `admin`) for placeholder role checks.
+Legacy `/cases/*` routes are still mounted for compatibility.
+
+Consumers/reporters do not need an account to submit adverse event reports. Internal areas use access tokens plus an HttpOnly refresh cookie.
+
+Role values are defined in `backend/src/constants/auth.js`:
+
+- `consumer`
+- `reviewer`
+- `admin`
+
+Development login users are seeded into MongoDB on backend startup unless `SEED_DEV_USERS=false`:
+
+- `reviewer@example.com` / `reviewer-password`
+- `admin@example.com` / `admin-password`
 
 ---
 
 ## Suggested next tasks (student-owned)
 
-1. Add proper authentication (JWT/session) and role persistence.
+1. Add password reset / invitation workflow for internal users.
 2. Build reviewer queue + follow-up UI.
 3. Add attachment upload endpoint + local or cloud storage adapter.
 4. Expand form sections (medical history, labs, concomitant products) with conditional logic.

@@ -1,19 +1,39 @@
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import morgan from 'morgan';
 import caseRoutes from './routes/caseRoutes.js';
+import authRoutes from './routes/authRoutes.js';
+import reviewerRoutes from './routes/reviewerRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 const app = express();
 
-app.use(cors({ origin: env.clientOrigin }));
-app.use(express.json());
+function corsOrigin(origin, callback) {
+  if (!origin || env.clientOrigins.includes(origin)) {
+    return callback(null, true);
+  }
+
+  return callback(new Error(`CORS origin not allowed: ${origin}`));
+}
+
+app.use(helmet());
+app.use(cors({ origin: corsOrigin, credentials: true }));
+app.use(express.json({ limit: env.jsonBodyLimit }));
+app.use(cookieParser());
 app.use(morgan('dev'));
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'ae-assist-backend' });
 });
+
+app.use('/api/auth', authRoutes);
+app.use('/api/cases', caseRoutes);
+app.use('/api/reviewer', reviewerRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use('/cases', caseRoutes);
 

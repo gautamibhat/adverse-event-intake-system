@@ -8,11 +8,23 @@ if (!baseURL) {
   throw new Error('VITE_API_BASE_URL is required outside development.');
 }
 
+let accessToken = '';
+
 const api = axios.create({
   baseURL,
-  headers: {
-    'x-user-role': 'consumer'
-  }
+  withCredentials: true
 });
+
+api.interceptors.request.use((config) => {
+  if (accessToken) {
+    config.headers.Authorization = `Bearer ${accessToken}`;
+  }
+
+  return config;
+});
+
+export function setAccessToken(token = '') {
+  accessToken = token;
+}
 
 export default api;

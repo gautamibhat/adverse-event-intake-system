@@ -1,11 +1,13 @@
 import app from './app.js';
 import { env } from './config/env.js';
 import { connectToDatabase, setupMongoEvents } from './config/db.js';
+import { seedDevelopmentUsers } from './services/userService.js';
 
 async function bootstrap() {
   setupMongoEvents();
   let connection = await connectToDatabase();
   app.locals.mongoose = connection.base;
+  await seedDevelopmentUsers();
   app.listen(env.port, () => {
     console.log(`Backend listening on http://localhost:${env.port}`);
   });
