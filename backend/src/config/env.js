@@ -60,6 +60,7 @@ export const env = {
     604800
   ),
   jsonBodyLimit: process.env.JSON_BODY_LIMIT ?? '1mb',
+  uploadDir: process.env.UPLOAD_DIR ?? 'uploads',
   seedDevUsers: process.env.SEED_DEV_USERS === 'true',
   defaultAdminEmail: process.env.DEFAULT_ADMIN_EMAIL ?? 'admin@example.com',
   defaultAdminPassword: process.env.DEFAULT_ADMIN_PASSWORD ?? 'AdminPassword123',

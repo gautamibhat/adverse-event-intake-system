@@ -5,6 +5,8 @@ import {
   createAndSaveDraftCase,
   retrieveDraft,
   updateDraftCase,
+  uploadCaseAttachments,
+  deleteCaseAttachment,
   submitCase
 } from '../api/caseApi.js';
 
@@ -181,23 +183,62 @@ export default function ConsumerWizardPage() {
 
     try {
       let saved;
+      let activeDraftToken = draftToken;
 
       if (caseNumber) {
         saved = await updateDraftCase(caseNumber, values, draftToken);
       } else {
         const draft = await createAndSaveDraftCase(values);
         saved = draft.case;
+        activeDraftToken = draft.draftToken;
         setCaseNumber(saved.casenumber);
-        setDraftToken(draft.draftToken);
-        setNewDraftToken(draft.draftToken);
+        setDraftToken(activeDraftToken);
+        setNewDraftToken(activeDraftToken);
       }
 
       setStatus(saved.status || defaultCaseStatus);
+      return {
+        caseNumber: saved.casenumber,
+        draftToken: activeDraftToken,
+        case: saved
+      };
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to save draft.');
+      throw err;
     } finally {
       setPending(false);
     }
+  }
+
+  async function handleEnsureDraft(values) {
+    let saved;
+
+    if (caseNumber) {
+      saved = await updateDraftCase(caseNumber, values, draftToken);
+      setStatus(saved.status || defaultCaseStatus);
+      return { caseNumber, draftToken, case: saved };
+    }
+
+    const draft = await createAndSaveDraftCase(values);
+    saved = draft.case;
+    setCaseNumber(saved.casenumber);
+    setDraftToken(draft.draftToken);
+    setNewDraftToken(draft.draftToken);
+    setStatus(saved.status || defaultCaseStatus);
+
+    return {
+      caseNumber: saved.casenumber,
+      draftToken: draft.draftToken,
+      case: saved
+    };
+  }
+
+  async function handleUploadAttachments(activeCaseNumber, activeDraftToken, files, metadata) {
+    return uploadCaseAttachments(activeCaseNumber, activeDraftToken, files, metadata);
+  }
+
+  async function handleDeleteAttachment(activeCaseNumber, activeDraftToken, attachmentId) {
+    return deleteCaseAttachment(activeCaseNumber, attachmentId, activeDraftToken);
   }
 
   async function handleSubmit(values) {
@@ -353,6 +394,11 @@ export default function ConsumerWizardPage() {
           initialValues={initialValues}
           pending={pending}
           caseStatus={status}
+          caseNumber={caseNumber}
+          draftToken={draftToken}
+          onEnsureDraft={handleEnsureDraft}
+          onUploadAttachments={handleUploadAttachments}
+          onDeleteAttachment={handleDeleteAttachment}
           onSaveDraft={handleSaveDraft}
           onSubmitCase={handleSubmit}
         />

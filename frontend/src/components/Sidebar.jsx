@@ -16,7 +16,7 @@ export default function Sidebar({ navigation = [] }) {
       </button>
       <nav className="side-nav" aria-label="Primary navigation">
         {navigation.map((item) => (
-          <NavLink key={item.id} to={item.path}>
+          <NavLink end={item.path === '/admin' || item.path === '/reviewer'} key={item.id} to={item.path}>
             <span className="nav-marker" aria-hidden="true" />
             {sidebarOpen ? <span>{item.label}</span> : null}
           </NavLink>

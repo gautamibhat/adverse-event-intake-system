@@ -1,4 +1,3 @@
-import { Case } from '../models/Case.js';
 import { AppError } from '../utils/appError.js';
 import { DRUG_CHARACTERIZATION_MAP } from '../constants/referenceData.js';
 import { getEffectiveFormConfig, isFieldEnabled } from './formConfigService.js';
@@ -62,16 +61,6 @@ export async function validateCaseForSubmission(caseDoc) {
   }
 
   return result;
-}
-
-export async function validateCaseById(caseId) {
-  const caseDoc = await Case.findOne({ casenumber: caseId });
-
-  if (!caseDoc) {
-    throw new AppError('Case not found', 404);
-  }
-
-  return validateCase(caseDoc);
 }
 
 async function hasReporter(primarysource = []) {

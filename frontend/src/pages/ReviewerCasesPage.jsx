@@ -43,7 +43,11 @@ function getBadgeClass(value = '') {
   return '';
 }
 
-export default function ReviewerCasesPage() {
+export default function ReviewerCasesPage({
+  assignedOnly = false,
+  title = 'Reviewer case queue',
+  description = 'Review submitted adverse event cases and request follow-up.'
+}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [casePage, setCasePage] = useState({
     items: [],
@@ -86,6 +90,7 @@ export default function ReviewerCasesPage() {
           search: filters.search,
           status: filters.status,
           quickFilter: filters.quickFilter,
+          assignedToMe: assignedOnly,
           page: filters.page,
           limit: PAGE_SIZE
         });
@@ -109,7 +114,7 @@ export default function ReviewerCasesPage() {
     return () => {
       ignore = true;
     };
-  }, [filters]);
+  }, [assignedOnly, filters]);
 
   function updateFilter(event) {
     setFilters((current) => ({
@@ -124,8 +129,8 @@ export default function ReviewerCasesPage() {
       <section className="card stack table-card">
         <div className="section-heading">
           <div>
-            <h2>Reviewer case queue</h2>
-            <p className="helper">Review submitted adverse event cases and request follow-up.</p>
+            <h2>{title}</h2>
+            <p className="helper">{description}</p>
           </div>
           <span className="status-pill">{pending ? 'Loading' : `${casePage.total} cases`}</span>
         </div>

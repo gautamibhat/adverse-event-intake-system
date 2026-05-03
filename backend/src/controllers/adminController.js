@@ -41,7 +41,10 @@ export async function listCases(req, res, next) {
       data: await adminService.listCases({
         assignment: req.query.assignment,
         status: req.query.status,
-        reviewerId: req.query.reviewerId
+        reviewerId: req.query.reviewerId,
+        search: req.query.search,
+        page: req.query.page,
+        limit: req.query.limit
       })
     });
   } catch (error) {

@@ -24,20 +24,6 @@ export function authenticateUser(req, _res, next) {
   }).catch(next);
 }
 
-export function authorizeRoles(allowedRoles = []) {
-  return (req, _res, next) => {
-    if (!req.user) {
-      return next(new AppError('Authentication required', 401));
-    }
-
-    if (!allowedRoles.includes(req.user.role)) {
-      return next(new AppError('Forbidden', 403));
-    }
-
-    next();
-  };
-}
-
 export function authorizePermissions(requiredPermissions = []) {
   return (req, _res, next) => {
     if (!req.user) {

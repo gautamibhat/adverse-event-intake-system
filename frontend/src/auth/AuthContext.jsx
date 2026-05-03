@@ -141,8 +141,3 @@ export function useAuth() {
 
   return context;
 }
-
-export function useCurrentUser() {
-  const { user, authenticated, loading, navigation } = useAuth();
-  return { user, authenticated, loading, navigation };
-}

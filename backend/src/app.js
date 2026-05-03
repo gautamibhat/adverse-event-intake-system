@@ -35,9 +35,8 @@ app.use('/api/cases', caseRoutes);
 app.use('/api/reviewer', reviewerRoutes);
 app.use('/api/admin', adminRoutes);
 
-app.use('/cases', caseRoutes);
-
-// TODO: add dedicated routes for follow-up requests and attachments.
+// Attachments stay nested under case routes because guest uploads require
+// case number and draft token ownership checks.
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -1,4 +1,3 @@
-import { aeCaseFormConfig } from '../config/consumerFieldConfig.js';
 import { ROLES } from '../constants/auth.js';
 import { CASE_STATUS_MAP } from '../constants/referenceData.js';
 import { Case } from '../models/Case.js';
@@ -78,7 +77,18 @@ export async function getDashboardStats() {
   };
 }
 
-export async function listCases({ assignment = '', status = '', reviewerId = '' } = {}) {
+const MAX_CASE_PAGE_SIZE = 50;
+
+export async function listCases({
+  assignment = '',
+  status = '',
+  reviewerId = '',
+  search = '',
+  page = 1,
+  limit = 10
+} = {}) {
+  const cleanPage = Math.max(Number(page) || 1, 1);
+  const cleanLimit = Math.min(Math.max(Number(limit) || 10, 1), MAX_CASE_PAGE_SIZE);
   const query = {};
 
   if (status) {
@@ -97,12 +107,39 @@ export async function listCases({ assignment = '', status = '', reviewerId = '' 
     query.assignedReviewer = reviewerId;
   }
 
-  const cases = await Case.find(query)
-    .populate('assignedReviewer', 'name email role active')
-    .sort({ updatedAt: -1 })
-    .limit(100);
+  if (search) {
+    const pattern = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const matchingReviewerIds = await User.find({
+      $or: [
+        { name: pattern },
+        { email: pattern }
+      ]
+    }).distinct('_id');
 
-  return cases.map(serializeCase);
+    query.$or = [
+      { casenumber: pattern },
+      { uuid: pattern },
+      { status: pattern },
+      { assignedReviewer: { $in: matchingReviewerIds } }
+    ];
+  }
+
+  const [total, cases] = await Promise.all([
+    Case.countDocuments(query),
+    Case.find(query)
+      .populate('assignedReviewer', 'name email role active')
+      .sort({ updatedAt: -1 })
+      .skip((cleanPage - 1) * cleanLimit)
+      .limit(cleanLimit)
+  ]);
+
+  return {
+    items: cases.map(serializeCase),
+    page: cleanPage,
+    limit: cleanLimit,
+    total,
+    totalPages: Math.max(Math.ceil(total / cleanLimit), 1)
+  };
 }
 
 export async function getCaseDetails(caseNumber) {

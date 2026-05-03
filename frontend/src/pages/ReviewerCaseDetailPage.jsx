@@ -2,20 +2,31 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   createFollowUpRequest,
+  downloadReviewerAttachment,
   getReviewerCase,
+  assignCaseToMe,
+  unassignCase,
   updateReviewerReview
 } from '../api/reviewerApi.js';
 
 const REVIEW_OUTCOMES = [
   { value: '', label: 'No outcome selected' },
-  { value: 'needs_follow_up', label: 'Needs follow-up' },
-  { value: 'reviewed', label: 'Reviewed' },
-  { value: 'accepted', label: 'Accepted' },
-  { value: 'rejected', label: 'Rejected' }
+  { value: 'Needs follow-up', label: 'Needs follow-up' },
+  { value: 'Valid case', label: 'Valid case' },
+  { value: 'Insufficient information', label: 'Insufficient information' },
+  { value: 'Ready for mapping', label: 'Ready for mapping' },
+  { value: 'Duplicate suspected', label: 'Duplicate suspected' },
+  { value: 'Not reportable', label: 'Not reportable' }
 ];
 
 function formatDate(value) {
   return value ? new Date(value).toLocaleString() : '-';
+}
+
+function formatFileSize(sizeBytes = 0) {
+  if (!sizeBytes) return '-';
+  if (sizeBytes < 1024 * 1024) return `${Math.ceil(sizeBytes / 1024)} KB`;
+  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function formatValue(value) {
@@ -60,6 +71,7 @@ export default function ReviewerCaseDetailPage() {
   const [caseDetail, setCaseDetail] = useState(null);
   const [followUpText, setFollowUpText] = useState('');
   const [reviewForm, setReviewForm] = useState({ reviewerNotes: '', reviewOutcome: '' });
+  const [downloadingAttachmentId, setDownloadingAttachmentId] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -142,6 +154,64 @@ export default function ReviewerCaseDetailPage() {
     }
   }
 
+  async function handleAssignToMe() {
+    setPending(true);
+    setError('');
+    setNotice('');
+
+    try {
+      await assignCaseToMe(id);
+      setNotice('Case assigned to you.');
+      await loadCase();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to assign case.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleUnassign() {
+    setPending(true);
+    setError('');
+    setNotice('');
+
+    try {
+      await unassignCase(id);
+      setNotice('Case unassigned.');
+      await loadCase();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to unassign case.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleDownloadAttachment(attachment) {
+    setDownloadingAttachmentId(attachment.id);
+    setError('');
+
+    try {
+      const { blob, fileName } = await downloadReviewerAttachment(
+        id,
+        attachment.id,
+        attachment.fileName
+      );
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to download attachment.');
+    } finally {
+      setDownloadingAttachmentId('');
+    }
+  }
+
   if (!caseDetail && pending) {
     return (
       <section className="card">
@@ -172,16 +242,33 @@ export default function ReviewerCaseDetailPage() {
             <h2>{caseDetail.casenumber}</h2>
             <p className="helper">Created {formatDate(caseDetail.createdAt)} | Updated {formatDate(caseDetail.updatedAt)}</p>
           </div>
-          <span className="status-pill">{caseDetail.status}</span>
+          <div className="badge-list">
+            <span className="status-pill">{caseDetail.status}</span>
+            <span className="status-pill warning">{caseDetail.priority || 'Normal'} priority</span>
+          </div>
         </div>
         <DetailGrid
           items={[
             { label: 'Patient summary', value: caseDetail.patientIdentifierSummary },
             { label: 'Suspect product', value: caseDetail.suspectProduct },
             { label: 'Reaction/event', value: caseDetail.reactionSummary },
-            { label: 'Assigned reviewer', value: caseDetail.assignedReviewer?.name || 'Unassigned' }
+            { label: 'Assigned reviewer', value: caseDetail.assignedReviewer?.name || 'Unassigned' },
+            {
+              label: 'Missing minimum items',
+              value: caseDetail.missingMinimumValidElements?.length
+                ? caseDetail.missingMinimumValidElements.join(', ')
+                : 'None'
+            }
           ]}
         />
+        <div className="actions">
+          <button disabled={pending} onClick={handleAssignToMe} type="button">
+            Assign to me
+          </button>
+          <button disabled={pending || !caseDetail.assignedReviewer} onClick={handleUnassign} type="button">
+            Unassign
+          </button>
+        </div>
       </section>
 
       <Section title="Completeness checklist">
@@ -299,6 +386,9 @@ export default function ReviewerCaseDetailPage() {
                   <th>Type</th>
                   <th>Size</th>
                   <th>Category</th>
+                  <th>Description</th>
+                  <th>Uploaded</th>
+                  <th>Download</th>
                 </tr>
               </thead>
               <tbody>
@@ -306,8 +396,19 @@ export default function ReviewerCaseDetailPage() {
                   <tr key={attachment.id || attachment.fileName}>
                     <td>{attachment.fileName}</td>
                     <td>{attachment.mimeType}</td>
-                    <td>{attachment.sizeBytes}</td>
+                    <td>{formatFileSize(attachment.sizeBytes)}</td>
                     <td>{attachment.category}</td>
+                    <td>{attachment.description || '-'}</td>
+                    <td>{formatDate(attachment.uploadedAt || attachment.createdAt)}</td>
+                    <td>
+                      <button
+                        disabled={downloadingAttachmentId === attachment.id}
+                        onClick={() => handleDownloadAttachment(attachment)}
+                        type="button"
+                      >
+                        {downloadingAttachmentId === attachment.id ? 'Downloading...' : 'Download'}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

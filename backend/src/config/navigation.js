@@ -9,9 +9,39 @@ const NAV_ITEMS = [
     public: true
   },
   {
-    id: 'reviewer-workspace',
-    label: 'Reviewer Cases',
+    id: 'reviewer-dashboard',
+    label: 'Dashboard',
+    path: '/reviewer',
+    permission: PERMISSIONS.CASE_REVIEW
+  },
+  {
+    id: 'reviewer-cases',
+    label: 'Case Queue',
     path: '/reviewer/cases',
+    permission: PERMISSIONS.CASE_REVIEW
+  },
+  {
+    id: 'reviewer-assigned',
+    label: 'My Assigned Cases',
+    path: '/reviewer/assigned',
+    permission: PERMISSIONS.CASE_REVIEW
+  },
+  {
+    id: 'reviewer-follow-ups',
+    label: 'Follow-Up Requests',
+    path: '/reviewer/follow-ups',
+    permission: PERMISSIONS.CASE_REVIEW
+  },
+  {
+    id: 'reviewer-ready-mapping',
+    label: 'Ready for Mapping',
+    path: '/reviewer/ready-for-mapping',
+    permission: PERMISSIONS.CASE_REVIEW
+  },
+  {
+    id: 'reviewer-reports',
+    label: 'Review Reports',
+    path: '/reviewer/reports',
     permission: PERMISSIONS.CASE_REVIEW
   },
   {

@@ -315,11 +315,210 @@ function FieldRenderer({ field, values, onChange }) {
   );
 }
 
+function formatFileSize(sizeBytes = 0) {
+  if (!sizeBytes) return '0 KB';
+  if (sizeBytes < 1024 * 1024) return `${Math.ceil(sizeBytes / 1024)} KB`;
+  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function AttachmentStep({
+  attachments = [],
+  caseNumber,
+  draftToken,
+  values,
+  pending,
+  onEnsureDraft,
+  onUploadAttachments,
+  onDeleteAttachment,
+  onAttachmentsChange
+}) {
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const [metadata, setMetadata] = useState({
+    description: '',
+    category: 'supporting_document'
+  });
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [uploading, setUploading] = useState(false);
+
+  async function handleUpload() {
+    if (!selectedFiles.length) {
+      setError('Select at least one file to upload.');
+      return;
+    }
+
+    setUploading(true);
+    setError('');
+    setStatus('Saving draft before upload...');
+
+    try {
+      const draft = await onEnsureDraft(values);
+      setStatus('Uploading attachments...');
+      const uploadedAttachments = await onUploadAttachments(
+        draft.caseNumber,
+        draft.draftToken,
+        selectedFiles,
+        metadata
+      );
+
+      onAttachmentsChange(uploadedAttachments);
+      setSelectedFiles([]);
+      setMetadata({ description: '', category: 'supporting_document' });
+      setStatus('Attachment upload complete.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to upload attachment.');
+      setStatus('');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleDelete(attachmentId) {
+    if (!caseNumber || !draftToken) {
+      setError('Save or retrieve the draft before removing attachments.');
+      return;
+    }
+
+    setUploading(true);
+    setError('');
+    setStatus('Removing attachment...');
+
+    try {
+      const nextAttachments = await onDeleteAttachment(caseNumber, draftToken, attachmentId);
+      onAttachmentsChange(nextAttachments);
+      setStatus('Attachment removed.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to remove attachment.');
+      setStatus('');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <section className="card stack">
+      <div className="step-header">
+        <p>Optional</p>
+        <h3>Supporting Documents</h3>
+        <p className="helper">Optional: upload prescriptions, lab reports, photos, or other relevant documents.</p>
+      </div>
+
+      {error ? <p className="error">{error}</p> : null}
+      {status ? <p className="success">{status}</p> : null}
+
+      <div className="form-grid">
+        <label className="field">
+          Files
+          <input
+            accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+            disabled={pending || uploading}
+            multiple
+            onChange={(event) => setSelectedFiles([...event.target.files])}
+            type="file"
+          />
+        </label>
+
+        <label className="field">
+          Category
+          <select
+            disabled={pending || uploading}
+            onChange={(event) => setMetadata((current) => ({ ...current, category: event.target.value }))}
+            value={metadata.category}
+          >
+            <option value="supporting_document">Supporting document</option>
+            <option value="prescription">Prescription</option>
+            <option value="lab_report">Lab report</option>
+            <option value="photo">Photo</option>
+            <option value="discharge_summary">Discharge summary</option>
+          </select>
+        </label>
+
+        <label className="field">
+          Description
+          <input
+            disabled={pending || uploading}
+            maxLength="500"
+            onChange={(event) => setMetadata((current) => ({ ...current, description: event.target.value }))}
+            placeholder="Optional short description"
+            value={metadata.description}
+          />
+        </label>
+      </div>
+
+      {selectedFiles.length ? (
+        <ul className="attachment-list">
+          {selectedFiles.map((file) => (
+            <li key={`${file.name}-${file.size}`}>
+              <span>{file.name}</span>
+              <small>{file.type || 'Unknown type'} | {formatFileSize(file.size)} | Ready to upload</small>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="actions">
+        <button
+          disabled={pending || uploading || !selectedFiles.length}
+          onClick={handleUpload}
+          type="button"
+        >
+          {uploading ? 'Working...' : caseNumber ? 'Upload attachments' : 'Save draft and upload'}
+        </button>
+      </div>
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Type</th>
+              <th>Size</th>
+              <th>Category</th>
+              <th>Status</th>
+              <th>Remove</th>
+            </tr>
+          </thead>
+          <tbody>
+            {attachments.map((attachment) => (
+              <tr key={attachment.id || attachment.fileName}>
+                <td>{attachment.fileName}</td>
+                <td>{attachment.mimeType || attachment.fileType || '-'}</td>
+                <td>{formatFileSize(attachment.sizeBytes)}</td>
+                <td>{attachment.category || '-'}</td>
+                <td>Uploaded</td>
+                <td>
+                  <button
+                    disabled={pending || uploading}
+                    onClick={() => handleDelete(attachment.id)}
+                    type="button"
+                  >
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {attachments.length ? null : (
+              <tr>
+                <td colSpan="6">No attachments uploaded.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export default function MultiStepIntakeForm({
   config,
   initialValues,
   pending,
   caseStatus,
+  caseNumber,
+  draftToken,
+  onEnsureDraft,
+  onUploadAttachments,
+  onDeleteAttachment,
   onSaveDraft,
   onSubmitCase
 }) {
@@ -460,24 +659,29 @@ export default function MultiStepIntakeForm({
 
   function goNext() {
     setActiveStep((current) =>
-      Math.min(current + 1, sections.length - 1)
+      Math.min(current + 1, sections.length)
     );
   }
 
   const isFirstStep = activeStep === 0;
-  const isLastStep = activeStep === sections.length - 1;
+  const isAttachmentStep = activeStep === sections.length;
+  const isLastStep = activeStep === sections.length;
+  const isLastDataStep = activeStep === sections.length - 1;
+  const canSubmitFromCurrentStep = isLastStep || isLastDataStep;
 
-  if (!activeSection) {
+  if (!activeSection && !isAttachmentStep) {
     return null;
   }
 
-  const repeatableEntries = activeSection.repeatable
+  const repeatableEntries = activeSection?.repeatable
     ? getArrayByPath(values, activeSection.modelPath)
     : [];
-  const parentEntries = !activeSection.repeatable && activeSection.parentSection
+  const parentEntries = activeSection && !activeSection.repeatable && activeSection.parentSection
     ? getArrayByPath(values, activeSection.parentSection)
     : [];
-  const openEntries = openEntriesBySection[getSectionKey(activeSection)] || [0];
+  const openEntries = activeSection
+    ? openEntriesBySection[getSectionKey(activeSection)] || [0]
+    : [0];
 
   return (
     <form
@@ -495,20 +699,38 @@ export default function MultiStepIntakeForm({
       }}
     >
       {validationError ? <p className="error">{validationError}</p> : null}
-      <section className="card">
-        <div className="step-header">
-          <p>
-            Step {activeStep + 1} of {sections.length}
-          </p>
+      {isAttachmentStep ? (
+        <AttachmentStep
+          attachments={values.attachments || []}
+          caseNumber={caseNumber}
+          draftToken={draftToken}
+          values={values}
+          pending={pending}
+          onEnsureDraft={onEnsureDraft}
+          onUploadAttachments={onUploadAttachments}
+          onDeleteAttachment={onDeleteAttachment}
+          onAttachmentsChange={(attachments) =>
+            setValues((currentValues) => ({
+              ...currentValues,
+              attachments
+            }))
+          }
+        />
+      ) : (
+        <section className="card">
+          <div className="step-header">
+            <p>
+              Step {activeStep + 1} of {sections.length + 1}
+            </p>
 
-          <h3>{activeSection.label}</h3>
+            <h3>{activeSection.label}</h3>
+
+            {activeSection.repeatable ? (
+              <p className="muted">This section can contain multiple records.</p>
+            ) : null}
+          </div>
 
           {activeSection.repeatable ? (
-            <p className="muted">This section can contain multiple records.</p>
-          ) : null}
-        </div>
-
-        {activeSection.repeatable ? (
           <div className="repeatable-list">
             {repeatableEntries.map((_entry, entryIndex) => (
               <section className="repeatable-entry" key={`${activeSection.id}-${entryIndex}`}>
@@ -559,7 +781,7 @@ export default function MultiStepIntakeForm({
               + Add another {activeSection.label}
             </button>
           </div>
-        ) : activeSection.parentSection ? (
+          ) : activeSection.parentSection ? (
           <div className="repeatable-list">
             {parentEntries.map((_entry, entryIndex) => (
               <section className="repeatable-entry" key={`${activeSection.id}-${entryIndex}`}>
@@ -596,7 +818,7 @@ export default function MultiStepIntakeForm({
               </section>
             ))}
           </div>
-        ) : (
+          ) : (
           <div className="form-grid">
             {activeSection.fields.map((field) => (
               <FieldRenderer
@@ -607,8 +829,9 @@ export default function MultiStepIntakeForm({
               />
             ))}
           </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
       <section className="card actions form-actions">
         <button
@@ -627,22 +850,24 @@ export default function MultiStepIntakeForm({
           Save draft
         </button>
 
-        {!isLastStep ? (
+        {!isAttachmentStep ? (
           <button
             type="button"
             onClick={goNext}
             disabled={pending}
           >
-            Next
+            {isLastDataStep ? 'Add attachments' : 'Next'}
           </button>
-        ) : (
+        ) : null}
+
+        {canSubmitFromCurrentStep ? (
           <button
             type="submit"
             disabled={pending || caseStatus === submittedStatus}
           >
             Submit case
           </button>
-        )}
+        ) : null}
       </section>
     </form>
   );

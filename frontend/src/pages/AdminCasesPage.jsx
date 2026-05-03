@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { assignCase, getCaseDetails, listCases, listReviewers } from '../api/adminApi.js';
 import TablePagination from '../components/TablePagination.jsx';
@@ -33,12 +33,14 @@ function getStatusOption(value) {
 function getFiltersFromSearchParams(searchParams) {
   const assignment = searchParams.get('assignment');
   const statusOption = getStatusOption(searchParams.get('status'));
+  const page = Math.max(Number(searchParams.get('page')) || 1, 1);
 
   return {
     assignment: ['assigned', 'unassigned'].includes(assignment) ? assignment : '',
     reviewerId: searchParams.get('reviewerId') || '',
     search: searchParams.get('search') || '',
-    status: statusOption?.queryValue || ''
+    status: statusOption?.queryValue || '',
+    page
   };
 }
 
@@ -61,6 +63,10 @@ function buildSearchParamsFromFilters(filters) {
     params.set('reviewerId', filters.reviewerId);
   }
 
+  if (filters.page > 1) {
+    params.set('page', String(filters.page));
+  }
+
   return params;
 }
 
@@ -68,7 +74,10 @@ function buildCaseApiFilters(filters) {
   return {
     assignment: filters.assignment,
     reviewerId: filters.reviewerId,
-    status: getStatusOption(filters.status)?.apiValue || ''
+    search: filters.search,
+    status: getStatusOption(filters.status)?.apiValue || '',
+    page: filters.page,
+    limit: PAGE_SIZE
   };
 }
 
@@ -76,38 +85,25 @@ function filtersAreEqual(first, second) {
   return first.assignment === second.assignment &&
     first.reviewerId === second.reviewerId &&
     first.search === second.search &&
-    first.status === second.status;
+    first.status === second.status &&
+    first.page === second.page;
 }
 
 export default function AdminCasesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [cases, setCases] = useState([]);
+  const [casePage, setCasePage] = useState({
+    items: [],
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 1
+  });
   const [reviewers, setReviewers] = useState([]);
   const [selectedCase, setSelectedCase] = useState(null);
   const [filters, setFilters] = useState(() => getFiltersFromSearchParams(searchParams));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [page, setPage] = useState(1);
-
-  const filteredCases = useMemo(() => {
-    const search = filters.search.trim().toLowerCase();
-
-    return cases.filter((caseRow) => {
-      if (!search) {
-        return true;
-      }
-
-      return (
-        caseRow.casenumber?.toLowerCase().includes(search) ||
-        caseRow.status?.toLowerCase().includes(search) ||
-        caseRow.assignedReviewer?.name?.toLowerCase().includes(search)
-      );
-    });
-  }, [cases, filters.search]);
-
-  const pagedCases = filteredCases.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
   async function loadData(nextFilters = filters) {
     setPending(true);
     setError('');
@@ -117,7 +113,7 @@ export default function AdminCasesPage() {
         listCases(buildCaseApiFilters(nextFilters)),
         listReviewers()
       ]);
-      setCases(caseRows);
+      setCasePage(caseRows);
       setReviewers(reviewerRows);
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to load cases.');
@@ -134,20 +130,22 @@ export default function AdminCasesPage() {
         return current;
       }
 
-      setPage(1);
       return nextFilters;
     });
   }, [searchParams]);
 
   useEffect(() => {
     loadData(filters);
-  }, [filters.assignment, filters.reviewerId, filters.status]);
+  }, [filters.assignment, filters.reviewerId, filters.search, filters.status, filters.page]);
 
   function updateFilter(event) {
-    const nextFilters = { ...filters, [event.target.name]: event.target.value };
+    const nextFilters = {
+      ...filters,
+      [event.target.name]: event.target.value,
+      page: 1
+    };
 
     setFilters(nextFilters);
-    setPage(1);
     setSearchParams(buildSearchParamsFromFilters(nextFilters));
   }
 
@@ -179,7 +177,7 @@ export default function AdminCasesPage() {
       setSelectedCase((current) =>
         current?.casenumber === caseNumber ? updatedCase : current
       );
-      await loadData();
+      await loadData(filters);
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to assign case.');
     } finally {
@@ -195,7 +193,7 @@ export default function AdminCasesPage() {
             <h2>Case management</h2>
             <p className="helper">View submitted cases and assign them to reviewers.</p>
           </div>
-          <span className="status-pill">{pending ? 'Loading' : `${filteredCases.length} cases`}</span>
+          <span className="status-pill">{pending ? 'Loading' : `${casePage.total} cases`}</span>
         </div>
 
         {error ? <p className="error">{error}</p> : null}
@@ -259,7 +257,7 @@ export default function AdminCasesPage() {
               </tr>
             </thead>
             <tbody>
-              {pagedCases.map((caseRow) => (
+              {casePage.items.map((caseRow) => (
                 <tr key={caseRow.casenumber}>
                   <td>{caseRow.casenumber}</td>
                   <td>{caseRow.status}</td>
@@ -286,7 +284,7 @@ export default function AdminCasesPage() {
                   </td>
                 </tr>
               ))}
-              {pagedCases.length ? null : (
+              {casePage.items.length ? null : (
                 <tr>
                   <td colSpan="6">No cases found.</td>
                 </tr>
@@ -295,10 +293,14 @@ export default function AdminCasesPage() {
           </table>
         </div>
         <TablePagination
-          onPageChange={setPage}
-          page={page}
+          onPageChange={(page) => {
+            const nextFilters = { ...filters, page };
+            setFilters(nextFilters);
+            setSearchParams(buildSearchParamsFromFilters(nextFilters));
+          }}
+          page={casePage.page}
           pageSize={PAGE_SIZE}
-          totalItems={filteredCases.length}
+          totalItems={casePage.total}
         />
       </section>
 

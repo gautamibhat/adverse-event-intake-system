@@ -24,7 +24,7 @@ const PatientSchema = new Schema(
     patientspecialistrecordnumber: { type: String, trim: true, default: '' },
     patienthospitalrecordnumber: { type: String, trim: true, default: '' },
     patientinvestigationnumber: { type: String, trim: true, default: '' },
-    patientbirthdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null},
+    // patientbirthdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null},
     patientbirthdate: { type: Date, default: null },
     patientonsetage: { type: Number, min: 0, max: 150, default: null },
     patientonsetageunit: { type: String, enum: caseConstants.AGE_UNITS, default: null},
@@ -34,7 +34,7 @@ const PatientSchema = new Schema(
     patientweight: { type: Number, min: 0, default: null },
     patientheight: { type: Number, min: 0, default: null },
     patientsex: { type: String, enum: caseConstants.SEX_OPTIONS, default: caseConstants.SEX_OPTIONS_MAP.UNKNOWN},
-    lastmenstrualdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null},
+    // lastmenstrualdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null},
     patientlastmenstrualdate: { type: Date, default: null },
     patientmedicalhistorytext: { type: String, trim: true, default: '' },
     resultstestsprocedures: { type: String, trim: true, default: '' },
@@ -70,10 +70,10 @@ const ReporterSchema = new Schema(
 const MedicalHistorySchema = new Schema(
   {
     episodename: { type: String, trim: true, default: '' },
-    medicalstartdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // medicalstartdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     medicalstartdate: { type: Date, default: null },
     medicalcontinue: { type: Boolean, default: null },
-    medicalenddateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // medicalenddateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     medicalenddate: { type: Date, default: null },
     medicalcomment: { type: String, trim: true, default: '' }
   },
@@ -83,9 +83,9 @@ const MedicalHistorySchema = new Schema(
 const PastDrugTherapySchema = new Schema(
   {
     drugname: { type: String, trim: true, default: '' },
-    drugstartdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // drugstartdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     drugstartdate: { type: Date, default: null },
-    drugenddateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // drugenddateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     drugenddate: { type: Date, default: null },
     drugindication: { type: String, trim: true, default: '' },
     drugreaction: { type: String, trim: true, default: '' },
@@ -95,7 +95,7 @@ const PastDrugTherapySchema = new Schema(
 
 const PatientDeathSchema = new Schema(
   {
-    patientdeathdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // patientdeathdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     patientdeathdate: { type: Date, default: null },
     patientdeathreport: { type: String, trim: true, default: '' },
     patientautopsyyesno: { type: Boolean, default: null },
@@ -107,11 +107,11 @@ const PatientDeathSchema = new Schema(
 const ParentSchema = new Schema(
   {
     parentidentification: { type: String, trim: true, default: '' },
-    parentbirthdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // parentbirthdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     parentbirthdate: { type: Date, default: null },
     parentage: { type: Number, max: 150, default: null },
     parentageunit: { type: String, enum: caseConstants.AGE_UNITS, default: null},
-    parentlastmenstrualdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // parentlastmenstrualdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     parentlastmenstrualdate: { type: Date, default: null },
     parentweight: { type: Number, min: 0, default: null },
     parentheight: { type: Number, min: 0, default: null },
@@ -127,9 +127,9 @@ const DrugSchema = new Schema(
   {
     drugcharacterization: { type: String, enum: caseConstants.DRUG_CHARACTERIZATION },
     medicinalproduct: { type: String, trim: true, default: '' },
-    drugstartdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // drugstartdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     drugstartdate: { type: Date, default: null },
-    drugenddateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // drugenddateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     drugenddate: { type: Date, default: null },
     obtaindrugcountry: { type: String, trim: true, default: '' },
     drugbatchnumb: { type: String, trim: true, default: '' },
@@ -172,9 +172,9 @@ const DrugSchema = new Schema(
 const ReactionSchema = new Schema(
   {
     primarysourcereaction: { type: String, trim: true, default: '' },
-    reactionstartdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // reactionstartdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     reactionstartdate: { type: Date, default: null },
-    reactionenddateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // reactionenddateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     reactionenddate: { type: Date, default: null },
     reactionduration: { type: Number, default: null },
     reactiondurationunit: { type: String, enum: caseConstants.DURATION_UNITS, default: null },
@@ -189,7 +189,7 @@ const ReactionSchema = new Schema(
 
 const TestSchema = new Schema(
   {
-    testdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // testdateformat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     testdate: { type: Date, default: null },
     testname: { type: String, trim: true, default: '' },
     testresult: {type: String, trim: true, default: '' },
@@ -248,10 +248,10 @@ const AuditTrailSchema = new Schema(
 const ConsentSchema = new Schema(
   {
     consentObtained: { type: Boolean, default: false },
-    consentObtainedDateFormat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // consentObtainedDateFormat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     consentObtainedDate: { type: Date, default: null },
     consentWithdrawn: { type: Boolean, default: false },
-    consentWithdrawnDateFormat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
+    // consentWithdrawnDateFormat: { type: String, enum: caseConstants.E2B_DATE_FORMATS, default: null },
     consentWithdrawnDate: { type: Date, default: null },
     consentComments: { type: String, trim: true, default: '' }
   },

@@ -1,12 +1,19 @@
+import fs from 'fs/promises';
 import mongoose from 'mongoose';
+import path from 'path';
+import { env } from '../config/env.js';
 import { Case } from '../models/Case.js';
 import { FollowUpRequest } from '../models/FollowUpRequest.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { AppError } from '../utils/appError.js';
-import { CASE_STATUS_MAP } from '../constants/referenceData.js';
+import { CASE_STATUS_MAP, caseFollowUpStatusMap } from '../constants/referenceData.js';
 import { writeAuditLog } from './auditService.js';
 import { validateCase } from './caseValidationService.js';
-import { evaluateCaseFlags, getMinimumValidChecklist } from './caseStatusService.js';
+import {
+  evaluateCaseFlags,
+  getMinimumValidAssessment,
+  getMinimumValidChecklist
+} from './caseStatusService.js';
 
 const MAX_PAGE_SIZE = 50;
 const REVIEWER_VISIBLE_STATUSES = [
@@ -17,11 +24,18 @@ const REVIEWER_VISIBLE_STATUSES = [
 ];
 const REVIEW_OUTCOMES = new Set([
   '',
+  'Needs follow-up',
+  'Valid case',
+  'Insufficient information',
+  'Ready for mapping',
+  'Duplicate suspected',
+  'Not reportable',
   'needs_follow_up',
   'reviewed',
   'accepted',
   'rejected'
 ]);
+const OPEN_FOLLOW_UP_STATUS = caseFollowUpStatusMap.OPEN;
 
 function serializeReviewer(user) {
   if (!user) {
@@ -40,12 +54,20 @@ function serializeAttachment(attachment) {
   return {
     id: attachment._id?.toString?.() || attachment.id || '',
     fileName: attachment.fileName,
+    fileType: attachment.fileType,
     mimeType: attachment.mimeType,
     sizeBytes: attachment.sizeBytes,
     category: attachment.category,
+    description: attachment.description,
+    uploadedBy: attachment.uploadedBy,
+    uploadedAt: attachment.uploadedAt,
     createdAt: attachment.createdAt,
     updatedAt: attachment.updatedAt
   };
+}
+
+function getUploadRoot() {
+  return path.resolve(process.cwd(), env.uploadDir);
 }
 
 function serializeFollowUpRequest(request) {
@@ -153,7 +175,8 @@ function serializeCaseSummary(caseDoc, followUpRequests = []) {
   const plainCase = typeof caseDoc.toObject === 'function' ? caseDoc.toObject() : caseDoc;
   const flags = evaluateCaseFlags(plainCase);
   const minimumValidChecklist = getMinimumValidChecklist(plainCase);
-  const openFollowUps = followUpRequests.filter((request) => request.status === 'open');
+  const minimumValidAssessment = getMinimumValidAssessment(plainCase);
+  const openFollowUps = followUpRequests.filter((request) => request.status === OPEN_FOLLOW_UP_STATUS);
 
   return {
     id: plainCase._id?.toString?.() || plainCase.id,
@@ -165,6 +188,7 @@ function serializeCaseSummary(caseDoc, followUpRequests = []) {
     suspectProduct: getSuspectProduct(plainCase.drugs),
     reactionSummary: getReactionSummary(plainCase.reaction, plainCase.patientdeath),
     completeness: flags,
+    minimumValidAssessment,
     completenessBadges: getCompletenessBadges(flags),
     minimumValidChecklist,
     missingMinimumValidElements: minimumValidChecklist
@@ -186,8 +210,7 @@ function getReviewerVisibilityQuery() {
     status: { $in: REVIEWER_VISIBLE_STATUSES },
     $or: [
       { status: CASE_STATUS_MAP.SUBMITTED },
-      { draftTokenHash: '' },
-      { draftTokenHash: { $exists: false } }
+      { draftTokenHash: '' }
     ]
   };
 }
@@ -220,7 +243,12 @@ export async function listReviewerCases({
   search = '',
   page = 1,
   limit = 20,
-  quickFilter = 'all'
+  quickFilter = 'all',
+  assignedReviewerId = '',
+  assignedToMe = false,
+  seriousness = '',
+  followUpPending = false,
+  actor = null
 } = {}) {
   const cleanPage = Math.max(Number(page) || 1, 1);
   const cleanLimit = Math.min(Math.max(Number(limit) || 20, 1), MAX_PAGE_SIZE);
@@ -238,6 +266,32 @@ export async function listReviewerCases({
     query.status = CASE_STATUS_MAP.READY_FOR_SAFETY_REVIEW;
   }
 
+  if (assignedReviewerId) {
+    query.assignedReviewer = assignedReviewerId;
+  }
+
+  if (assignedToMe && actor?.id) {
+    query.assignedReviewer = actor.id;
+  }
+
+  if (seriousness === 'serious') {
+    query['safetyreport.serious'] = true;
+  }
+
+  if (seriousness === 'high') {
+    query.$and = [
+      ...(query.$and || []),
+      {
+        $or: [
+          { 'safetyreport.seriousnessdeath': true },
+          { 'safetyreport.seriousnesslifethreatening': true },
+          { 'patientdeath.patientdeathdate': { $ne: null } },
+          { 'patientdeath.patientdeathreport': { $nin: ['', null] } }
+        ]
+      }
+    ];
+  }
+
   if (search) {
     const pattern = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     query.$and = [
@@ -251,8 +305,8 @@ export async function listReviewerCases({
     ];
   }
 
-  if (quickFilter === 'follow_up_pending') {
-    const caseIds = await FollowUpRequest.distinct('caseId', { status: 'open' });
+  if (quickFilter === 'follow_up_pending' || followUpPending) {
+    const caseIds = await FollowUpRequest.distinct('caseId', { status: OPEN_FOLLOW_UP_STATUS });
     query._id = { $in: caseIds };
   }
 
@@ -298,6 +352,67 @@ export async function listReviewerCases({
   };
 }
 
+export async function getReviewerDashboard(actor = null) {
+  const baseQuery = getReviewerVisibilityQuery();
+  const openFollowUpCaseIds = await FollowUpRequest.distinct('caseId', { status: OPEN_FOLLOW_UP_STATUS });
+  const followUpPendingQuery = {
+    ...baseQuery,
+    _id: { $in: openFollowUpCaseIds }
+  };
+  const highPriorityQuery = {
+    ...baseQuery,
+    $and: [
+      ...(baseQuery.$and || []),
+      {
+        $or: [
+          { 'safetyreport.seriousnessdeath': true },
+          { 'safetyreport.seriousnesslifethreatening': true },
+          { 'patientdeath.patientdeathdate': { $ne: null } },
+          { 'patientdeath.patientdeathreport': { $nin: ['', null] } }
+        ]
+      }
+    ]
+  };
+  const [
+    totalReviewable,
+    submittedCases,
+    minimumValidCases,
+    readyForSafetyReview,
+    readyForRegMapping,
+    followUpPending,
+    assignedToMe,
+    highPriorityCases,
+    recentCases
+  ] = await Promise.all([
+    Case.countDocuments(baseQuery),
+    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.SUBMITTED }),
+    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.MINIMUM_VALID }),
+    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.READY_FOR_SAFETY_REVIEW }),
+    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.READY_FOR_REG_MAPPING }),
+    Case.countDocuments(followUpPendingQuery),
+    actor?.id ? Case.countDocuments({ ...baseQuery, assignedReviewer: actor.id }) : Promise.resolve(0),
+    Case.countDocuments(highPriorityQuery),
+    Case.find(baseQuery)
+      .populate('assignedReviewer', 'name email role active')
+      .sort({ updatedAt: -1 })
+      .limit(6)
+  ]);
+
+  return {
+    counts: {
+      totalReviewable,
+      submittedCases,
+      minimumValidCases,
+      readyForSafetyReview,
+      readyForRegMapping,
+      followUpPending,
+      assignedToMe,
+      highPriorityCases
+    },
+    recentCases: recentCases.map((caseDoc) => serializeCaseSummary(caseDoc))
+  };
+}
+
 export async function getReviewerCaseDetails(caseId) {
   const caseDoc = await findReviewerCase(caseId);
   const [validation, followUpRequests, auditLogs] = await Promise.all([
@@ -327,6 +442,38 @@ export async function getReviewerCaseDetails(caseId) {
     followUpRequests: followUpRequests.map(serializeFollowUpRequest),
     auditTrail: auditLogs.map(serializeAuditLog)
   };
+}
+
+export async function listFollowUpRequests({ status = '' } = {}) {
+  const visibleCaseIds = await Case.distinct('_id', getReviewerVisibilityQuery());
+  const query = {
+    caseId: { $in: visibleCaseIds }
+  };
+
+  if (status) {
+    query.status = normalizeFollowUpStatus(status);
+  }
+
+  const requests = await FollowUpRequest.find(query)
+    .populate('caseId', 'casenumber uuid status patient drugs reaction patientdeath updatedAt')
+    .sort({ updatedAt: -1 })
+    .limit(200);
+
+  return requests
+    .filter((request) => request.caseId)
+    .map((request) => ({
+      ...serializeFollowUpRequest(request),
+      case: serializeCaseSummary(request.caseId)
+    }));
+}
+
+function normalizeFollowUpStatus(status = '') {
+  const normalized = String(status).trim().toLowerCase();
+  const match = Object.values(caseFollowUpStatusMap).find(
+    (value) => value.toLowerCase() === normalized
+  );
+
+  return match || status;
 }
 
 export async function createFollowUpRequest(caseId, payload = {}, actor = null) {
@@ -396,6 +543,134 @@ export async function updateReviewerReview(caseId, payload = {}, actor = null) {
 
   return {
     reviewerReview: caseDoc.toObject().reviewerReview
+  };
+}
+
+export async function assignCaseToReviewer(caseId, actor = null) {
+  const caseDoc = await findReviewerCase(caseId);
+
+  caseDoc.assignedReviewer = actor?.id || null;
+  caseDoc.assignedAt = new Date();
+  await caseDoc.save();
+
+  await writeAuditLog({
+    actor,
+    action: 'reviewer_assigned_case',
+    caseId: caseDoc._id,
+    entityType: 'case',
+    entityId: caseDoc.casenumber,
+    metadata: {
+      casenumber: caseDoc.casenumber,
+      assignedReviewer: actor?.id || ''
+    }
+  });
+
+  await caseDoc.populate('assignedReviewer', 'name email role active');
+  return serializeCaseSummary(caseDoc);
+}
+
+export async function unassignReviewerCase(caseId, actor = null) {
+  const caseDoc = await findReviewerCase(caseId);
+  const previousReviewer = caseDoc.assignedReviewer?.toString?.() || '';
+
+  caseDoc.assignedReviewer = null;
+  caseDoc.assignedAt = null;
+  await caseDoc.save();
+
+  await writeAuditLog({
+    actor,
+    action: 'reviewer_unassigned_case',
+    caseId: caseDoc._id,
+    entityType: 'case',
+    entityId: caseDoc.casenumber,
+    metadata: {
+      casenumber: caseDoc.casenumber,
+      previousReviewer
+    }
+  });
+
+  return serializeCaseSummary(caseDoc);
+}
+
+export async function getReadyForMappingCases(options = {}) {
+  return listReviewerCases({
+    ...options,
+    status: CASE_STATUS_MAP.READY_FOR_REG_MAPPING
+  });
+}
+
+export async function getStructuredCaseExport(caseId) {
+  const caseDetail = await getReviewerCaseDetails(caseId);
+
+  return {
+    exportType: 'structured_case_json',
+    generatedAt: new Date(),
+    note: 'Prepared for downstream mapping workflow. This is not a regulatory submission.',
+    case: caseDetail
+  };
+}
+
+export async function getReviewerAttachmentDownload(caseId, attachmentId) {
+  const caseDoc = await findReviewerCase(caseId);
+  const attachment = caseDoc.attachments.id(attachmentId);
+
+  if (!attachment) {
+    throw new AppError('Attachment not found', 404);
+  }
+
+  const uploadRoot = getUploadRoot();
+  const storageKey = path.basename(attachment.storageKey || '');
+
+  if (!storageKey) {
+    throw new AppError('Attachment file is not available', 404);
+  }
+
+  const filePath = path.resolve(uploadRoot, storageKey);
+  const relativePath = path.relative(uploadRoot, filePath);
+
+  if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+    throw new AppError('Attachment file is not available', 404);
+  }
+
+  await fs.access(filePath);
+
+  return {
+    filePath,
+    fileName: attachment.fileName || storageKey,
+    mimeType: attachment.mimeType || 'application/octet-stream'
+  };
+}
+
+export async function getReviewReports() {
+  const weekStart = new Date();
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+
+  const baseQuery = getReviewerVisibilityQuery();
+  const [
+    casesSubmittedThisWeek,
+    casesReviewedThisWeek,
+    followUpsCreatedThisWeek,
+    readyForMapping,
+    incompleteCount,
+    minimumValidCount
+  ] = await Promise.all([
+    Case.countDocuments({ ...baseQuery, createdAt: { $gte: weekStart } }),
+    AuditLog.countDocuments({ action: 'reviewer_review_updated', createdAt: { $gte: weekStart } }),
+    FollowUpRequest.countDocuments({ createdAt: { $gte: weekStart } }),
+    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.READY_FOR_REG_MAPPING }),
+    Case.countDocuments({ status: CASE_STATUS_MAP.INCOMPLETE }),
+    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.MINIMUM_VALID })
+  ]);
+
+  return {
+    weekStart,
+    casesSubmittedThisWeek,
+    casesReviewedThisWeek,
+    followUpsCreatedThisWeek,
+    readyForMapping,
+    incompleteCount,
+    minimumValidCount
   };
 }
 

@@ -1,11 +1,12 @@
 import mongoose from 'mongoose';
+import { caseFollowUpStatus, caseFollowUpStatusMap } from '../constants/referenceData.js';
 
 const FollowUpRequestSchema = new mongoose.Schema(
   {
     caseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Case', required: true, index: true },
     requestedByRole: { type: String, default: 'reviewer' },
     questions: [{ type: String }],
-    status: { type: String, enum: ['open', 'responded', 'closed'], default: 'open' },
+    status: { type: String, enum: caseFollowUpStatus, default: caseFollowUpStatusMap.OPEN },
     responseText: { type: String, default: '' }
   },
   { timestamps: true }

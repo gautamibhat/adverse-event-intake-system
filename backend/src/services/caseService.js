@@ -19,7 +19,6 @@ const CASE_WRITABLE_SECTIONS = [
   'drugs',
   'test',
   'summary',
-  'attachments',
   'consent'
 ];
 
@@ -100,7 +99,7 @@ function removeInternalFields(value) {
   Object.values(value).forEach((item) => removeInternalFields(item));
 }
 
-async function getDraftCaseWithToken(caseId = '', draftToken = '') {
+export async function getDraftCaseWithToken(caseId = '', draftToken = '') {
   const settings = await getSystemSettings();
 
   if (!caseId || (settings.draft.tokenRequired && !draftToken)) {
@@ -266,7 +265,7 @@ export async function submitCase(caseId = '', payload = {}, draftToken = '') {
     );
   }
 
-  caseDoc.status = CASE_STATUS_MAP.SUBMITTED;
+  // caseDoc.status = CASE_STATUS_MAP.MINIMUM_VALID;
   caseDoc.draftTokenHash = '';
 
   await caseDoc.save();

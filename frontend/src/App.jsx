@@ -4,8 +4,12 @@ import ReviewerLayout from './layouts/ReviewerLayout.jsx';
 import AdminLayout from './layouts/AdminLayout.jsx';
 import ConsumerWizardPage from './pages/ConsumerWizardPage.jsx';
 import ReviewerHomePage from './pages/ReviewerHomePage.jsx';
+import ReviewerAssignedCasesPage from './pages/ReviewerAssignedCasesPage.jsx';
 import ReviewerCaseDetailPage from './pages/ReviewerCaseDetailPage.jsx';
 import ReviewerCasesPage from './pages/ReviewerCasesPage.jsx';
+import ReviewerFollowUpsPage from './pages/ReviewerFollowUpsPage.jsx';
+import ReviewerReadyMappingPage from './pages/ReviewerReadyMappingPage.jsx';
+import ReviewerReportsPage from './pages/ReviewerReportsPage.jsx';
 import AdminHomePage from './pages/AdminHomePage.jsx';
 import AdminAuditLogsPage from './pages/AdminAuditLogsPage.jsx';
 import AdminCasesPage from './pages/AdminCasesPage.jsx';
@@ -44,6 +48,10 @@ export default function App() {
               <Route index element={<ReviewerHomePage />} />
               <Route path="cases" element={<ReviewerCasesPage />} />
               <Route path="cases/:id" element={<ReviewerCaseDetailPage />} />
+              <Route path="assigned" element={<ReviewerAssignedCasesPage />} />
+              <Route path="follow-ups" element={<ReviewerFollowUpsPage />} />
+              <Route path="ready-for-mapping" element={<ReviewerReadyMappingPage />} />
+              <Route path="reports" element={<ReviewerReportsPage />} />
             </Route>
           </Route>
           <Route element={<ProtectedRoute permissions={[PERMISSIONS.ADMIN_ACCESS]} />}>

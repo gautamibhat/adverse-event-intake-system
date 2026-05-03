@@ -145,7 +145,7 @@ export function evaluateCaseFlags(caseDoc) {
 }
 
 export function getMinimumValidChecklist(caseDoc) {
-  return [
+  const checklist = [
     {
       key: 'reporter',
       label: 'Reporter present',
@@ -167,6 +167,25 @@ export function getMinimumValidChecklist(caseDoc) {
       complete: hasAdverseEventOrDeath(caseDoc)
     }
   ];
+
+  return checklist;
+}
+
+export function getMinimumValidAssessment(caseDoc) {
+  const checklist = getMinimumValidChecklist(caseDoc);
+  const missingItems = checklist
+    .filter((item) => !item.complete)
+    .map((item) => item.label);
+
+  return {
+    identifiableReporter: Boolean(checklist.find((item) => item.key === 'reporter')?.complete),
+    identifiablePatient: Boolean(checklist.find((item) => item.key === 'patient')?.complete),
+    suspectProduct: Boolean(checklist.find((item) => item.key === 'suspectProduct')?.complete),
+    eventOrDeath: Boolean(checklist.find((item) => item.key === 'reactionOrDeath')?.complete),
+    missingItems,
+    minimumValid: missingItems.length === 0,
+    checklist
+  };
 }
 
 function hasAnyValue(source = {}, fieldNames = []) {
