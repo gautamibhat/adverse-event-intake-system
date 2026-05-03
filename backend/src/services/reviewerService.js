@@ -9,13 +9,13 @@ import { AppError } from '../utils/appError.js';
 import { CASE_READINESS_STATUS, CASE_STATUS_MAP, caseFollowUpStatusMap } from '../constants/referenceData.js';
 import { writeAuditLog } from './auditService.js';
 import { validateCase } from './caseValidationService.js';
-import {
-  computeCaseReadinessStatus,
-  getCaseReadinessFlags,
-  getMinimumValidAssessment,
-  getMinimumValidChecklist
-} from './caseStatusService.js';
+import { computeCaseReadinessStatus } from './caseStatusService.js';
 import { getEffectiveFormConfig } from './formConfigService.js';
+import {
+  serializeFollowUpRequest,
+  toCaseListDto,
+  toReviewerCaseDetailDto
+} from '../serializers/caseSerializer.js';
 
 const MAX_PAGE_SIZE = 50;
 const REVIEWER_STATUS_FILTERS = [
@@ -37,178 +37,8 @@ const REVIEW_OUTCOMES = new Set([
 ]);
 const OPEN_FOLLOW_UP_STATUS = caseFollowUpStatusMap.OPEN;
 
-function serializeReviewer(user) {
-  if (!user) {
-    return null;
-  }
-
-  return {
-    id: user._id?.toString?.() || user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role
-  };
-}
-
-function serializeAttachment(attachment) {
-  return {
-    id: attachment._id?.toString?.() || attachment.id || '',
-    fileName: attachment.fileName,
-    fileType: attachment.fileType,
-    mimeType: attachment.mimeType,
-    sizeBytes: attachment.sizeBytes,
-    category: attachment.category,
-    description: attachment.description,
-    uploadedBy: attachment.uploadedBy,
-    uploadedAt: attachment.uploadedAt,
-    createdAt: attachment.createdAt,
-    updatedAt: attachment.updatedAt
-  };
-}
-
 function getUploadRoot() {
   return path.resolve(process.cwd(), env.uploadDir);
-}
-
-function serializeFollowUpRequest(request) {
-  return {
-    id: request._id.toString(),
-    caseId: request.caseId?.toString?.() || request.caseId,
-    requestedByRole: request.requestedByRole,
-    questions: request.questions || [],
-    status: request.status,
-    responseText: request.responseText,
-    createdAt: request.createdAt,
-    updatedAt: request.updatedAt
-  };
-}
-
-function serializeAuditLog(log) {
-  return {
-    id: log._id.toString(),
-    createdAt: log.createdAt,
-    actor: {
-      id: log.actorId?.toString() || null,
-      name: log.actorName,
-      email: log.actorEmail,
-      role: log.actorRole
-    },
-    action: log.action,
-    details: log.metadata || {}
-  };
-}
-
-function getPatientIdentifierSummary(patient = {}) {
-  if (patient.patientinitial) {
-    return `Initials: ${patient.patientinitial}`;
-  }
-
-  if (patient.patientagegroup || patient.patientsex) {
-    return [patient.patientagegroup, patient.patientsex].filter(Boolean).join(', ');
-  }
-
-  if (patient.patientonsetage || patient.patientonsetageunit) {
-    return [patient.patientonsetage, patient.patientonsetageunit].filter(Boolean).join(' ');
-  }
-
-  return 'Not provided';
-}
-
-function getSuspectProduct(drugs = []) {
-  const suspect = Array.isArray(drugs)
-    ? drugs.find((drug) => drug?.drugcharacterization === 'Suspect')
-    : null;
-
-  return suspect?.medicinalproduct || drugs?.[0]?.medicinalproduct || '';
-}
-
-function getReactionSummary(reactions = [], patientdeath = {}) {
-  const reactionText = Array.isArray(reactions)
-    ? reactions.map((reaction) => reaction?.primarysourcereaction).filter(Boolean).join(', ')
-    : '';
-
-  if (reactionText) {
-    return reactionText;
-  }
-
-  return patientdeath?.patientdeathreport || '';
-}
-
-function hasDeathDetail(patientdeath = {}) {
-  return Boolean(
-    patientdeath?.patientdeathdate ||
-    patientdeath?.patientdeathreport ||
-    patientdeath?.patientautopsyyesno === true ||
-    patientdeath?.patientdetermineautopsy
-  );
-}
-
-function getPriority(caseDoc, hasOpenFollowUp) {
-  const safetyReport = caseDoc.safetyreport || {};
-
-  if (
-    safetyReport.seriousnessdeath ||
-    safetyReport.seriousnesslifethreatening ||
-    hasDeathDetail(caseDoc.patientdeath)
-  ) {
-    return 'High';
-  }
-
-  if (safetyReport.serious || hasOpenFollowUp) {
-    return 'Medium';
-  }
-
-  return 'Normal';
-}
-
-function getCompletenessBadges(flags = {}) {
-  const badges = [];
-
-  if (flags.minValid) badges.push('Minimum valid');
-  if (flags.reviewReady) badges.push('Review ready');
-  if (flags.regMappingReady) badges.push('Consent complete');
-
-  return badges.length ? badges : ['Needs triage'];
-}
-
-async function serializeCaseSummary(caseDoc, followUpRequests = [], formConfig = null) {
-  const plainCase = typeof caseDoc.toObject === 'function' ? caseDoc.toObject() : caseDoc;
-  const config = formConfig ?? await getEffectiveFormConfig({ includeDisabled: true });
-  const [flags, minimumValidChecklist, minimumValidAssessment] = await Promise.all([
-    getCaseReadinessFlags(plainCase, config),
-    getMinimumValidChecklist(plainCase, config),
-    getMinimumValidAssessment(plainCase, config)
-  ]);
-  const openFollowUps = followUpRequests.filter((request) => request.status === OPEN_FOLLOW_UP_STATUS);
-
-  return {
-    id: plainCase._id?.toString?.() || plainCase.id,
-    uuid: plainCase.uuid,
-    casenumber: plainCase.casenumber,
-    status: plainCase.caseSubmitted ? CASE_STATUS_MAP.SUBMITTED : plainCase.readinessStatus,
-    caseSubmitted: Boolean(plainCase.caseSubmitted),
-    readinessStatus: plainCase.readinessStatus,
-    assignedReviewer: serializeReviewer(plainCase.assignedReviewer),
-    patientIdentifierSummary: getPatientIdentifierSummary(plainCase.patient),
-    suspectProduct: getSuspectProduct(plainCase.drugs),
-    reactionSummary: getReactionSummary(plainCase.reaction, plainCase.patientdeath),
-    completeness: flags,
-    minimumValidAssessment,
-    completenessBadges: getCompletenessBadges(flags),
-    minimumValidChecklist,
-    missingMinimumValidElements: minimumValidChecklist
-      .filter((item) => !item.complete)
-      .map((item) => item.label),
-    priority: getPriority(plainCase, openFollowUps.length > 0),
-    followUpSummary: {
-      open: openFollowUps.length,
-      total: followUpRequests.length
-    },
-    reviewerReview: plainCase.reviewerReview || {},
-    submittedAt: plainCase.submittedAt,
-    createdAt: plainCase.createdAt,
-    updatedAt: plainCase.updatedAt
-  };
 }
 
 function getReviewerVisibilityQuery() {
@@ -350,7 +180,10 @@ export async function listReviewerCases({
 
   return {
     items: await Promise.all(cases.map((caseDoc) =>
-      serializeCaseSummary(caseDoc, followUpsByCaseId.get(caseDoc._id.toString()) || [], formConfig)
+      toCaseListDto(caseDoc, {
+        followUpRequests: followUpsByCaseId.get(caseDoc._id.toString()) || [],
+        formConfig
+      })
     )),
     page: cleanPage,
     limit: cleanLimit,
@@ -405,6 +238,8 @@ export async function getReviewerDashboard(actor = null) {
       .limit(6)
   ]);
 
+  const formConfig = await getEffectiveFormConfig({ includeDisabled: true });
+
   return {
     counts: {
       totalReviewable,
@@ -416,7 +251,9 @@ export async function getReviewerDashboard(actor = null) {
       assignedToMe,
       highPriorityCases
     },
-    recentCases: await Promise.all(recentCases.map((caseDoc) => serializeCaseSummary(caseDoc)))
+    recentCases: await Promise.all(recentCases.map((caseDoc) =>
+      toCaseListDto(caseDoc, { formConfig })
+    ))
   };
 }
 
@@ -428,28 +265,14 @@ export async function getReviewerCaseDetails(caseId) {
     AuditLog.find({ caseId: caseDoc._id }).sort({ createdAt: -1 }).limit(100)
   ]);
 
-  const plainCase = caseDoc.toObject();
   const formConfig = await getEffectiveFormConfig({ includeDisabled: true });
 
-  return {
-    ...await serializeCaseSummary(plainCase, followUpRequests, formConfig),
-    safetyreport: plainCase.safetyreport,
-    primarysource: plainCase.primarysource,
-    patient: plainCase.patient,
-    patientmedicalhistory: plainCase.patientmedicalhistory,
-    patientpastdrugtherapy: plainCase.patientpastdrugtherapy,
-    patientdeath: plainCase.patientdeath,
-    parent: plainCase.parent,
-    reaction: plainCase.reaction,
-    drugs: plainCase.drugs,
-    test: plainCase.test,
-    summary: plainCase.summary,
-    attachments: (plainCase.attachments || []).map(serializeAttachment),
-    consent: plainCase.consent,
+  return toReviewerCaseDetailDto(caseDoc, {
     validation,
-    followUpRequests: followUpRequests.map(serializeFollowUpRequest),
-    auditTrail: auditLogs.map(serializeAuditLog)
-  };
+    followUpRequests,
+    auditLogs,
+    formConfig
+  });
 }
 
 export async function listFollowUpRequests({ status = '' } = {}) {
@@ -463,7 +286,7 @@ export async function listFollowUpRequests({ status = '' } = {}) {
   }
 
   const requests = await FollowUpRequest.find(query)
-    .populate('caseId', 'casenumber uuid caseSubmitted readinessStatus patient drugs reaction patientdeath submittedAt updatedAt')
+    .populate('caseId', 'casenumber uuid caseSubmitted readinessStatus drugs reaction patientdeath safetyreport assignedReviewer submittedAt createdAt updatedAt')
     .sort({ updatedAt: -1 })
     .limit(200);
 
@@ -472,7 +295,7 @@ export async function listFollowUpRequests({ status = '' } = {}) {
 
   return Promise.all(visibleRequests.map(async (request) => ({
       ...serializeFollowUpRequest(request),
-      case: await serializeCaseSummary(request.caseId, [], formConfig)
+      case: await toCaseListDto(request.caseId, { formConfig })
     })));
 }
 
@@ -576,7 +399,8 @@ export async function assignCaseToReviewer(caseId, actor = null) {
   });
 
   await caseDoc.populate('assignedReviewer', 'name email role active');
-  return serializeCaseSummary(caseDoc);
+  const formConfig = await getEffectiveFormConfig({ includeDisabled: true });
+  return toCaseListDto(caseDoc, { formConfig });
 }
 
 export async function unassignReviewerCase(caseId, actor = null) {
@@ -599,7 +423,8 @@ export async function unassignReviewerCase(caseId, actor = null) {
     }
   });
 
-  return serializeCaseSummary(caseDoc);
+  const formConfig = await getEffectiveFormConfig({ includeDisabled: true });
+  return toCaseListDto(caseDoc, { formConfig });
 }
 
 export async function getReadyForMappingCases(options = {}) {

@@ -322,11 +322,11 @@ export default function AdminCasesPage() {
             </div>
             <div>
               <dt>Reactions</dt>
-              <dd>{selectedCase.reaction?.length ?? 0}</dd>
+              <dd>{selectedCase.reactionCount ?? 0}</dd>
             </div>
             <div>
               <dt>Drugs</dt>
-              <dd>{selectedCase.drugs?.length ?? 0}</dd>
+              <dd>{selectedCase.drugCount ?? 0}</dd>
             </div>
             <div>
               <dt>Updated</dt>

@@ -1,50 +1,12 @@
 import { ROLES } from '../constants/auth.js';
-import { CASE_READINESS_STATUS, CASE_STATUS_MAP } from '../constants/referenceData.js';
+import { CASE_STATUS_MAP } from '../constants/referenceData.js';
 import { Case } from '../models/Case.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/appError.js';
 import { writeAuditLog, listAuditLogs } from './auditService.js';
 import { getSystemSettings, updateSystemSettings } from './systemSettingsService.js';
 import { getEffectiveFormConfig, updateFieldOverride } from './formConfigService.js';
-
-function serializeReviewer(user) {
-  if (!user) {
-    return null;
-  }
-
-  return {
-    id: user._id?.toString?.() || user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    active: user.active
-  };
-}
-
-function serializeCase(caseDoc) {
-  const plainCase = typeof caseDoc.toObject === 'function' ? caseDoc.toObject() : caseDoc;
-  const status = plainCase.caseSubmitted
-    ? CASE_STATUS_MAP.SUBMITTED
-    : plainCase.readinessStatus || CASE_READINESS_STATUS.INCOMPLETE;
-
-  return {
-    id: plainCase._id?.toString?.() || plainCase.id,
-    casenumber: plainCase.casenumber,
-    status,
-    caseSubmitted: Boolean(plainCase.caseSubmitted),
-    readinessStatus: plainCase.readinessStatus,
-    assignedReviewer: serializeReviewer(plainCase.assignedReviewer),
-    assignedAt: plainCase.assignedAt,
-    createdAt: plainCase.createdAt,
-    updatedAt: plainCase.updatedAt,
-    patient: plainCase.patient,
-    safetyreport: plainCase.safetyreport,
-    reaction: plainCase.reaction,
-    drugs: plainCase.drugs,
-    primarysource: plainCase.primarysource,
-    summary: plainCase.summary
-  };
-}
+import { toAdminCaseDetailDto, toCaseListDto } from '../serializers/caseSerializer.js';
 
 export async function getDashboardStats() {
   const [
@@ -143,7 +105,9 @@ export async function listCases({
   ]);
 
   return {
-    items: cases.map(serializeCase),
+    items: await Promise.all(cases.map((caseDoc) =>
+      toCaseListDto(caseDoc, { includeReadiness: false })
+    )),
     page: cleanPage,
     limit: cleanLimit,
     total,
@@ -159,7 +123,7 @@ export async function getCaseDetails(caseNumber) {
     throw new AppError('Case not found', 404);
   }
 
-  return serializeCase(caseDoc);
+  return toAdminCaseDetailDto(caseDoc);
 }
 
 export async function assignCase(caseNumber, reviewerId, actor = null) {
@@ -204,7 +168,7 @@ export async function assignCase(caseNumber, reviewerId, actor = null) {
   });
 
   await caseDoc.populate('assignedReviewer', 'name email role active');
-  return serializeCase(caseDoc);
+  return toAdminCaseDetailDto(caseDoc);
 }
 
 export async function listReviewers() {
