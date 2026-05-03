@@ -9,22 +9,31 @@ import { getDraftCaseWithToken } from './caseService.js';
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 const MAX_FILES = 5;
 const MAX_TOTAL_UPLOAD_BYTES = MAX_FILE_SIZE_BYTES * MAX_FILES;
-const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx']);
-const ALLOWED_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-]);
+const DENIED_EXTENSIONS = new Set(['exe', 'sh', 'bat', 'cmd', 'js', 'mjs', 'html', 'svg', 'php', 'ps1']);
+const ALLOWED_FILE_TYPES = Object.freeze({
+  pdf: {
+    extension: 'pdf',
+    mimeType: 'application/pdf',
+    signatures: [Buffer.from('%PDF-')]
+  },
+  png: {
+    extension: 'png',
+    mimeType: 'image/png',
+    signatures: [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])]
+  },
+  jpg: {
+    extension: 'jpg',
+    mimeType: 'image/jpeg',
+    signatures: [Buffer.from([0xff, 0xd8, 0xff])]
+  }
+});
 
 function getUploadRoot() {
   return path.resolve(process.cwd(), env.uploadDir);
 }
 
 function sanitizeFileName(fileName = '') {
-  const baseName = path.basename(fileName).replace(/[^\w.\- ]+/g, '_').trim();
-  return baseName || 'attachment';
+  return path.basename(fileName).replace(/[^\w.\- ]+/g, '_').replace(/^\.+/, '').trim();
 }
 
 function getExtension(fileName = '') {
@@ -32,7 +41,25 @@ function getExtension(fileName = '') {
   return extension === 'jpeg' ? 'jpg' : extension;
 }
 
-function validateFile(file) {
+function hasSignature(buffer, signatures = []) {
+  return signatures.some((signature) =>
+    buffer.length >= signature.length &&
+    buffer.subarray(0, signature.length).equals(signature)
+  );
+}
+
+function getSafeStoragePath(uploadRoot, storageKey) {
+  const filePath = path.resolve(uploadRoot, storageKey);
+  const relativePath = path.relative(uploadRoot, filePath);
+
+  if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+    throw new AppError('Attachment storage path is invalid', 400);
+  }
+
+  return filePath;
+}
+
+export function validateAttachmentFile(file) {
   if (!file?.buffer?.length) {
     throw new AppError('Uploaded file is empty', 400);
   }
@@ -41,16 +68,38 @@ function validateFile(file) {
     throw new AppError('Attachment exceeds the 5MB file size limit', 400);
   }
 
-  const extension = getExtension(file.fileName);
-  const mimeType = String(file.mimeType || '').toLowerCase();
+  const fileName = sanitizeFileName(file.fileName);
 
-  if (!ALLOWED_EXTENSIONS.has(extension)) {
+  if (!fileName) {
+    throw new AppError('Attachment filename is required', 400);
+  }
+
+  const rawExtension = path.extname(fileName).slice(1).toLowerCase();
+  const extension = rawExtension === 'jpeg' ? 'jpg' : rawExtension;
+  const mimeType = String(file.mimeType || '').toLowerCase();
+  const fileType = ALLOWED_FILE_TYPES[extension];
+
+  if (DENIED_EXTENSIONS.has(rawExtension) || DENIED_EXTENSIONS.has(extension)) {
     throw new AppError('Attachment file type is not allowed', 400);
   }
 
-  if (mimeType && !ALLOWED_MIME_TYPES.has(mimeType)) {
+  if (!fileType) {
+    throw new AppError('Attachment file type is not allowed', 400);
+  }
+
+  if (mimeType !== fileType.mimeType) {
     throw new AppError('Attachment MIME type is not allowed', 400);
   }
+
+  if (!hasSignature(file.buffer, fileType.signatures)) {
+    throw new AppError('Attachment file content does not match its declared type', 400);
+  }
+
+  return {
+    fileName,
+    extension: fileType.extension,
+    mimeType: fileType.mimeType
+  };
 }
 
 function serializeAttachment(attachment) {
@@ -162,7 +211,7 @@ export async function parseMultipartRequest(req) {
       if (fieldName && fileName) {
         files.push({
           fieldName,
-          fileName: sanitizeFileName(fileName),
+          fileName,
           mimeType: headers['content-type'] || 'application/octet-stream',
           buffer: content
         });
@@ -202,19 +251,18 @@ export async function addConsumerAttachments(caseNumber = '', draftToken = '', f
 
   try {
     for (const file of files) {
-      validateFile(file);
+      const validatedFile = validateAttachmentFile(file);
 
-      const extension = getExtension(file.fileName);
-      const storageKey = `${caseDoc.casenumber}-${crypto.randomUUID()}.${extension}`;
-      const targetPath = path.join(uploadRoot, storageKey);
+      const storageKey = `${caseDoc.casenumber}-${crypto.randomUUID()}.${validatedFile.extension}`;
+      const targetPath = getSafeStoragePath(uploadRoot, storageKey);
 
       await fs.writeFile(targetPath, file.buffer, { flag: 'wx' });
 
       const attachment = {
         caseId: caseDoc._id,
-        fileName: file.fileName,
-        fileType: extension,
-        mimeType: file.mimeType,
+        fileName: validatedFile.fileName,
+        fileType: validatedFile.extension,
+        mimeType: validatedFile.mimeType,
         sizeBytes: file.buffer.length,
         storageKey,
         storageUri: `local://attachments/${storageKey}`,

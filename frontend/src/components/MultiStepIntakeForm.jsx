@@ -405,7 +405,7 @@ function AttachmentStep({
         <label className="field">
           Files
           <input
-            accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+            accept=".pdf,.jpg,.jpeg,.png"
             disabled={pending || uploading}
             multiple
             onChange={(event) => setSelectedFiles([...event.target.files])}
