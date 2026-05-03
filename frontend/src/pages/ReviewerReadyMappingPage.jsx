@@ -2,12 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getStructuredCaseExport, listReadyForMapping } from '../api/reviewerApi.js';
 import TablePagination from '../components/TablePagination.jsx';
+import { formatDate } from '../utils/formatters.js';
 
 const PAGE_SIZE = 10;
-
-function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : '-';
-}
 
 export default function ReviewerReadyMappingPage() {
   const [casePage, setCasePage] = useState({ items: [], page: 1, total: 0 });

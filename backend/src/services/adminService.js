@@ -1,5 +1,5 @@
 import { ROLES } from '../constants/auth.js';
-import { CASE_STATUS_MAP } from '../constants/referenceData.js';
+import { CASE_READINESS_STATUS, CASE_STATUS_MAP } from '../constants/referenceData.js';
 import { Case } from '../models/Case.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/appError.js';
@@ -23,11 +23,16 @@ function serializeReviewer(user) {
 
 function serializeCase(caseDoc) {
   const plainCase = typeof caseDoc.toObject === 'function' ? caseDoc.toObject() : caseDoc;
+  const status = plainCase.caseSubmitted
+    ? CASE_STATUS_MAP.SUBMITTED
+    : plainCase.readinessStatus || CASE_READINESS_STATUS.INCOMPLETE;
 
   return {
     id: plainCase._id?.toString?.() || plainCase.id,
     casenumber: plainCase.casenumber,
-    status: plainCase.status,
+    status,
+    caseSubmitted: Boolean(plainCase.caseSubmitted),
+    readinessStatus: plainCase.readinessStatus,
     assignedReviewer: serializeReviewer(plainCase.assignedReviewer),
     assignedAt: plainCase.assignedAt,
     createdAt: plainCase.createdAt,
@@ -54,8 +59,8 @@ export async function getDashboardStats() {
     User.countDocuments({}),
     User.countDocuments({ active: true }),
     Case.countDocuments({}),
-    Case.countDocuments({ status: CASE_STATUS_MAP.INCOMPLETE }),
-    Case.countDocuments({ status: CASE_STATUS_MAP.SUBMITTED }),
+    Case.countDocuments({ caseSubmitted: false }),
+    Case.countDocuments({ caseSubmitted: true }),
     Case.countDocuments({ assignedReviewer: { $ne: null } }),
     listAuditLogs({ limit: 8 })
   ]);
@@ -92,7 +97,11 @@ export async function listCases({
   const query = {};
 
   if (status) {
-    query.status = status;
+    if (status === CASE_STATUS_MAP.SUBMITTED) {
+      query.caseSubmitted = true;
+    } else {
+      query.readinessStatus = status;
+    }
   }
 
   if (assignment === 'assigned') {
@@ -119,7 +128,7 @@ export async function listCases({
     query.$or = [
       { casenumber: pattern },
       { uuid: pattern },
-      { status: pattern },
+      { readinessStatus: pattern },
       { assignedReviewer: { $in: matchingReviewerIds } }
     ];
   }

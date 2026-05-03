@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { listAuditLogs } from '../api/adminApi.js';
 import TablePagination from '../components/TablePagination.jsx';
+import { formatDate } from '../utils/formatters.js';
 
 const PAGE_SIZE = 10;
-
-function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : '—';
-}
 
 export default function AdminAuditLogsPage() {
   const [logs, setLogs] = useState([]);

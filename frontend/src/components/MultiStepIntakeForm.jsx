@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { formatFileSize } from '../utils/formatters.js';
 
 function parsePathSegment(rawPart) {
   const indexedMatch = rawPart.match(/^(.+)\[(\d+)\]$/);
@@ -313,12 +314,6 @@ function FieldRenderer({ field, values, onChange }) {
       />
     </label>
   );
-}
-
-function formatFileSize(sizeBytes = 0) {
-  if (!sizeBytes) return '0 KB';
-  if (sizeBytes < 1024 * 1024) return `${Math.ceil(sizeBytes / 1024)} KB`;
-  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function AttachmentStep({

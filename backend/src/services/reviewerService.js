@@ -6,21 +6,21 @@ import { Case } from '../models/Case.js';
 import { FollowUpRequest } from '../models/FollowUpRequest.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { AppError } from '../utils/appError.js';
-import { CASE_STATUS_MAP, caseFollowUpStatusMap } from '../constants/referenceData.js';
+import { CASE_READINESS_STATUS, CASE_STATUS_MAP, caseFollowUpStatusMap } from '../constants/referenceData.js';
 import { writeAuditLog } from './auditService.js';
 import { validateCase } from './caseValidationService.js';
 import {
-  evaluateCaseFlags,
+  computeCaseReadinessStatus,
+  getCaseReadinessFlags,
   getMinimumValidAssessment,
   getMinimumValidChecklist
 } from './caseStatusService.js';
+import { getEffectiveFormConfig } from './formConfigService.js';
 
 const MAX_PAGE_SIZE = 50;
-const REVIEWER_VISIBLE_STATUSES = [
+const REVIEWER_STATUS_FILTERS = [
   CASE_STATUS_MAP.SUBMITTED,
-  CASE_STATUS_MAP.MINIMUM_VALID,
-  CASE_STATUS_MAP.READY_FOR_SAFETY_REVIEW,
-  CASE_STATUS_MAP.READY_FOR_REG_MAPPING
+  ...Object.values(CASE_READINESS_STATUS)
 ];
 const REVIEW_OUTCOMES = new Set([
   '',
@@ -171,18 +171,23 @@ function getCompletenessBadges(flags = {}) {
   return badges.length ? badges : ['Needs triage'];
 }
 
-function serializeCaseSummary(caseDoc, followUpRequests = []) {
+async function serializeCaseSummary(caseDoc, followUpRequests = [], formConfig = null) {
   const plainCase = typeof caseDoc.toObject === 'function' ? caseDoc.toObject() : caseDoc;
-  const flags = evaluateCaseFlags(plainCase);
-  const minimumValidChecklist = getMinimumValidChecklist(plainCase);
-  const minimumValidAssessment = getMinimumValidAssessment(plainCase);
+  const config = formConfig ?? await getEffectiveFormConfig({ includeDisabled: true });
+  const [flags, minimumValidChecklist, minimumValidAssessment] = await Promise.all([
+    getCaseReadinessFlags(plainCase, config),
+    getMinimumValidChecklist(plainCase, config),
+    getMinimumValidAssessment(plainCase, config)
+  ]);
   const openFollowUps = followUpRequests.filter((request) => request.status === OPEN_FOLLOW_UP_STATUS);
 
   return {
     id: plainCase._id?.toString?.() || plainCase.id,
     uuid: plainCase.uuid,
     casenumber: plainCase.casenumber,
-    status: plainCase.status,
+    status: plainCase.caseSubmitted ? CASE_STATUS_MAP.SUBMITTED : plainCase.readinessStatus,
+    caseSubmitted: Boolean(plainCase.caseSubmitted),
+    readinessStatus: plainCase.readinessStatus,
     assignedReviewer: serializeReviewer(plainCase.assignedReviewer),
     patientIdentifierSummary: getPatientIdentifierSummary(plainCase.patient),
     suspectProduct: getSuspectProduct(plainCase.drugs),
@@ -200,6 +205,7 @@ function serializeCaseSummary(caseDoc, followUpRequests = []) {
       total: followUpRequests.length
     },
     reviewerReview: plainCase.reviewerReview || {},
+    submittedAt: plainCase.submittedAt,
     createdAt: plainCase.createdAt,
     updatedAt: plainCase.updatedAt
   };
@@ -207,11 +213,7 @@ function serializeCaseSummary(caseDoc, followUpRequests = []) {
 
 function getReviewerVisibilityQuery() {
   return {
-    status: { $in: REVIEWER_VISIBLE_STATUSES },
-    $or: [
-      { status: CASE_STATUS_MAP.SUBMITTED },
-      { draftTokenHash: '' }
-    ]
+    caseSubmitted: true
   };
 }
 
@@ -254,16 +256,20 @@ export async function listReviewerCases({
   const cleanLimit = Math.min(Math.max(Number(limit) || 20, 1), MAX_PAGE_SIZE);
   const query = getReviewerVisibilityQuery();
 
-  if (status && REVIEWER_VISIBLE_STATUSES.includes(status)) {
-    query.status = status;
+  if (status && REVIEWER_STATUS_FILTERS.includes(status)) {
+    if (status === CASE_STATUS_MAP.SUBMITTED) {
+      query.caseSubmitted = true;
+    } else {
+      query.readinessStatus = status;
+    }
   }
 
   if (quickFilter === 'minimum_valid') {
-    query.status = CASE_STATUS_MAP.MINIMUM_VALID;
+    query.readinessStatus = CASE_STATUS_MAP.MINIMUM_VALID;
   }
 
   if (quickFilter === 'ready_for_safety_review') {
-    query.status = CASE_STATUS_MAP.READY_FOR_SAFETY_REVIEW;
+    query.readinessStatus = CASE_STATUS_MAP.READY_FOR_SAFETY_REVIEW;
   }
 
   if (assignedReviewerId) {
@@ -311,7 +317,6 @@ export async function listReviewerCases({
   }
 
   if (quickFilter === 'needs_triage') {
-    query.status = CASE_STATUS_MAP.SUBMITTED;
     query.$and = [
       ...(query.$and || []),
       {
@@ -341,10 +346,12 @@ export async function listReviewerCases({
     return groups;
   }, new Map());
 
+  const formConfig = await getEffectiveFormConfig({ includeDisabled: true });
+
   return {
-    items: cases.map((caseDoc) =>
-      serializeCaseSummary(caseDoc, followUpsByCaseId.get(caseDoc._id.toString()) || [])
-    ),
+    items: await Promise.all(cases.map((caseDoc) =>
+      serializeCaseSummary(caseDoc, followUpsByCaseId.get(caseDoc._id.toString()) || [], formConfig)
+    )),
     page: cleanPage,
     limit: cleanLimit,
     total,
@@ -385,10 +392,10 @@ export async function getReviewerDashboard(actor = null) {
     recentCases
   ] = await Promise.all([
     Case.countDocuments(baseQuery),
-    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.SUBMITTED }),
-    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.MINIMUM_VALID }),
-    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.READY_FOR_SAFETY_REVIEW }),
-    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.READY_FOR_REG_MAPPING }),
+    Case.countDocuments(baseQuery),
+    Case.countDocuments({ ...baseQuery, readinessStatus: CASE_STATUS_MAP.MINIMUM_VALID }),
+    Case.countDocuments({ ...baseQuery, readinessStatus: CASE_STATUS_MAP.READY_FOR_SAFETY_REVIEW }),
+    Case.countDocuments({ ...baseQuery, readinessStatus: CASE_STATUS_MAP.READY_FOR_REG_MAPPING }),
     Case.countDocuments(followUpPendingQuery),
     actor?.id ? Case.countDocuments({ ...baseQuery, assignedReviewer: actor.id }) : Promise.resolve(0),
     Case.countDocuments(highPriorityQuery),
@@ -409,7 +416,7 @@ export async function getReviewerDashboard(actor = null) {
       assignedToMe,
       highPriorityCases
     },
-    recentCases: recentCases.map((caseDoc) => serializeCaseSummary(caseDoc))
+    recentCases: await Promise.all(recentCases.map((caseDoc) => serializeCaseSummary(caseDoc)))
   };
 }
 
@@ -422,9 +429,10 @@ export async function getReviewerCaseDetails(caseId) {
   ]);
 
   const plainCase = caseDoc.toObject();
+  const formConfig = await getEffectiveFormConfig({ includeDisabled: true });
 
   return {
-    ...serializeCaseSummary(plainCase, followUpRequests),
+    ...await serializeCaseSummary(plainCase, followUpRequests, formConfig),
     safetyreport: plainCase.safetyreport,
     primarysource: plainCase.primarysource,
     patient: plainCase.patient,
@@ -455,16 +463,17 @@ export async function listFollowUpRequests({ status = '' } = {}) {
   }
 
   const requests = await FollowUpRequest.find(query)
-    .populate('caseId', 'casenumber uuid status patient drugs reaction patientdeath updatedAt')
+    .populate('caseId', 'casenumber uuid caseSubmitted readinessStatus patient drugs reaction patientdeath submittedAt updatedAt')
     .sort({ updatedAt: -1 })
     .limit(200);
 
-  return requests
-    .filter((request) => request.caseId)
-    .map((request) => ({
+  const formConfig = await getEffectiveFormConfig({ includeDisabled: true });
+  const visibleRequests = requests.filter((request) => request.caseId);
+
+  return Promise.all(visibleRequests.map(async (request) => ({
       ...serializeFollowUpRequest(request),
-      case: serializeCaseSummary(request.caseId)
-    }));
+      case: await serializeCaseSummary(request.caseId, [], formConfig)
+    })));
 }
 
 function normalizeFollowUpStatus(status = '') {
@@ -524,6 +533,7 @@ export async function updateReviewerReview(caseId, payload = {}, actor = null) {
     reviewedBy: actor?.id || null,
     reviewedAt: new Date()
   };
+  caseDoc.readinessStatus = await computeCaseReadinessStatus(caseDoc);
 
   await caseDoc.save();
 
@@ -655,12 +665,15 @@ export async function getReviewReports() {
     incompleteCount,
     minimumValidCount
   ] = await Promise.all([
-    Case.countDocuments({ ...baseQuery, createdAt: { $gte: weekStart } }),
+    Case.countDocuments({ ...baseQuery, submittedAt: { $gte: weekStart } }),
     AuditLog.countDocuments({ action: 'reviewer_review_updated', createdAt: { $gte: weekStart } }),
     FollowUpRequest.countDocuments({ createdAt: { $gte: weekStart } }),
-    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.READY_FOR_REG_MAPPING }),
-    Case.countDocuments({ status: CASE_STATUS_MAP.INCOMPLETE }),
-    Case.countDocuments({ ...baseQuery, status: CASE_STATUS_MAP.MINIMUM_VALID })
+    Case.countDocuments({ ...baseQuery, readinessStatus: CASE_STATUS_MAP.READY_FOR_REG_MAPPING }),
+    Case.countDocuments({
+      caseSubmitted: false,
+      readinessStatus: CASE_READINESS_STATUS.INCOMPLETE
+    }),
+    Case.countDocuments({ ...baseQuery, readinessStatus: CASE_STATUS_MAP.MINIMUM_VALID })
   ]);
 
   return {

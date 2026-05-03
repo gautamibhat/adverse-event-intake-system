@@ -3,8 +3,8 @@ import { Case } from '../models/Case.js';
 import { AppError } from '../utils/appError.js';
 import { writeAuditLog } from './auditService.js';
 import { validateCaseForSubmission } from './caseValidationService.js';
-import { evaluateCaseFlags } from './caseStatusService.js';
-import { CASE_STATUS_MAP } from '../constants/referenceData.js';
+import { computeCaseReadinessStatus } from './caseStatusService.js';
+import { CASE_READINESS_STATUS, CASE_STATUS_MAP } from '../constants/referenceData.js';
 import { getSystemSettings } from './systemSettingsService.js';
 
 const CASE_WRITABLE_SECTIONS = [
@@ -28,10 +28,12 @@ const SYSTEM_FIELDS = new Set([
   '__v',
   'uuid',
   'casenumber',
+  'caseSubmitted',
   'status',
+  'readinessStatus',
   'draftTokenHash',
   'draftTokenCreatedAt',
-  'auditTrail',
+  'submittedAt',
   'createdAt',
   'updatedAt'
 ]);
@@ -65,7 +67,13 @@ function tokenMatches(storedHash = '', draftToken = '') {
 }
 
 function isSubmitted(caseDoc) {
-  return caseDoc?.status === CASE_STATUS_MAP.SUBMITTED;
+  return caseDoc?.caseSubmitted === true;
+}
+
+function getPublicStatus(caseDoc) {
+  return isSubmitted(caseDoc)
+    ? CASE_STATUS_MAP.SUBMITTED
+    : caseDoc?.readinessStatus || CASE_READINESS_STATUS.INCOMPLETE;
 }
 
 function toSafeCaseResponse(caseDoc) {
@@ -74,6 +82,7 @@ function toSafeCaseResponse(caseDoc) {
     : { ...caseDoc };
 
   removeInternalFields(plainCase);
+  plainCase.status = getPublicStatus(plainCase);
 
   return plainCase;
 }
@@ -94,7 +103,6 @@ function removeInternalFields(value) {
   delete value.caseId;
   delete value.draftTokenHash;
   delete value.draftTokenCreatedAt;
-  delete value.auditTrail;
 
   Object.values(value).forEach((item) => removeInternalFields(item));
 }
@@ -147,7 +155,8 @@ async function createDraftCase() {
     draftTokenHash: hashDraftToken(draftToken),
     draftTokenCreatedAt: new Date(),
 
-    status: CASE_STATUS_MAP.INCOMPLETE,
+    caseSubmitted: false,
+    readinessStatus: CASE_READINESS_STATUS.INCOMPLETE,
 
     safetyreport: {},
 
@@ -182,7 +191,7 @@ async function createDraftCase() {
     action: 'incomplete',
     metadata: {
       casenumber: draft.casenumber,
-      status: draft.status
+      status: getPublicStatus(draft)
     }
   });
 
@@ -197,7 +206,7 @@ export async function saveDraftIntake(payload = {}) {
     throw new AppError('Failed to create draft case', 500);
   }
 
-  caseDoc = updateCaseWithPayload(caseDoc, payload);
+  caseDoc = await updateCaseWithPayload(caseDoc, payload);
 
   await caseDoc.save();
 
@@ -206,7 +215,7 @@ export async function saveDraftIntake(payload = {}) {
     actorRole: 'consumer',
     action: 'draft_saved',
     metadata: {
-      status: caseDoc.status
+      status: getPublicStatus(caseDoc)
     }
   });
 
@@ -219,7 +228,7 @@ export async function saveDraftIntake(payload = {}) {
 export async function updateSavedDraft(caseId = '', payload = {}, draftToken = '') {
   var caseDoc = await getDraftCaseWithToken(caseId, draftToken);
 
-  caseDoc = updateCaseWithPayload(caseDoc, payload);
+  caseDoc = await updateCaseWithPayload(caseDoc, payload);
 
   await caseDoc.save();
 
@@ -228,7 +237,7 @@ export async function updateSavedDraft(caseId = '', payload = {}, draftToken = '
     actorRole: 'consumer',
     action: 'draft_saved',
     metadata: {
-      status: caseDoc.status
+      status: getPublicStatus(caseDoc)
     }
   });
 
@@ -250,22 +259,13 @@ export async function submitCase(caseId = '', payload = {}, draftToken = '') {
     }
   }
 
-  caseDoc = updateCaseWithPayload(caseDoc, payload);
+  caseDoc = await updateCaseWithPayload(caseDoc, payload);
 
-  if (caseDoc.status === CASE_STATUS_MAP.SUBMITTED) {
-    return caseDoc;
-  }
+  await validateCaseForSubmission(caseDoc);
 
-  const minimumValidity = await validateCaseForSubmission(caseDoc);
-
-  if (!minimumValidity.isValid) {
-    throw new AppError(
-      'Cannot submit: case is missing minimum valid elements',
-      400
-    );
-  }
-
-  // caseDoc.status = CASE_STATUS_MAP.MINIMUM_VALID;
+  caseDoc.caseSubmitted = true;
+  caseDoc.submittedAt = caseDoc.submittedAt || new Date();
+  caseDoc.readinessStatus = await computeCaseReadinessStatus(caseDoc);
   caseDoc.draftTokenHash = '';
 
   await caseDoc.save();
@@ -275,21 +275,11 @@ export async function submitCase(caseId = '', payload = {}, draftToken = '') {
     actorRole: 'consumer',
     action: 'case_submitted',
     metadata: {
-      status: caseDoc.status
+      status: getPublicStatus(caseDoc)
     }
   });
 
   return toSafeCaseResponse(caseDoc);
-}
-
-export async function getCaseById(caseId) {
-  const caseDoc = await Case.findOne({ casenumber: caseId });
-
-  if (!caseDoc) {
-    throw new AppError('Case not found', 404);
-  }
-
-  return caseDoc;
 }
 
 export async function retrieveDraft(caseId = '', draftToken = '') {
@@ -298,7 +288,7 @@ export async function retrieveDraft(caseId = '', draftToken = '') {
   return toSafeCaseResponse(caseDoc);
 }
 
-function updateCaseWithPayload(caseDoc, payload) {
+async function updateCaseWithPayload(caseDoc, payload) {
 
   const sanitizedPayload = sanitizeCasePayload(payload);
 
@@ -325,7 +315,10 @@ function updateCaseWithPayload(caseDoc, payload) {
       caseDoc.set(section, nextSectionValue);
     }
   }
-  caseDoc.status = evaluateCaseFlags(caseDoc).status;
+  if (!isSubmitted(caseDoc)) {
+    const readinessStatus = await computeCaseReadinessStatus(caseDoc);
+    caseDoc.readinessStatus = readinessStatus;
+  }
 
   return caseDoc;
 }

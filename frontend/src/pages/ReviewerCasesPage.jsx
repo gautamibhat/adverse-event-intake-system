@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { listReviewerCases } from '../api/reviewerApi.js';
 import TablePagination from '../components/TablePagination.jsx';
+import { formatDate } from '../utils/formatters.js';
 
 const PAGE_SIZE = 10;
 const STATUS_OPTIONS = [
@@ -17,10 +18,6 @@ const QUICK_FILTERS = [
   { value: 'ready_for_safety_review', label: 'Ready for Safety Review' },
   { value: 'follow_up_pending', label: 'Follow-Up Pending' }
 ];
-
-function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : '-';
-}
 
 function getCompletionLabel(completeness = {}) {
   if (completeness.regMappingReady) return 'Consent complete';

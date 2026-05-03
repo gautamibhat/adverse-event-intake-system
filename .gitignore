@@ -1,7 +1,12 @@
 node_modules
+
+# Local environment files must stay out of git. Keep only safe examples.
 .env
 .env.*
+backend/.env
+backend/.env.*
 !.env.example
+!backend/.env.example
 dist
 coverage
 uploads

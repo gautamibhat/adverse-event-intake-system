@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { createUser, listUsers, updateUser } from '../api/adminApi.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import TablePagination from '../components/TablePagination.jsx';
+import { formatDate } from '../utils/formatters.js';
 
 const INITIAL_FORM = {
   name: '',
@@ -17,10 +18,6 @@ const INITIAL_RESET_FORM = {
   confirmPassword: '',
   mustChangePassword: true
 };
-
-function formatDate(value) {
-  return value ? new Date(value).toLocaleDateString() : '—';
-}
 
 function validatePassword(password) {
   if (password.length < 10) {

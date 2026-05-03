@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getDashboard } from '../api/adminApi.js';
-
-function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : '—';
-}
+import { formatDate } from '../utils/formatters.js';
 
 const METRIC_CARDS = [
   {

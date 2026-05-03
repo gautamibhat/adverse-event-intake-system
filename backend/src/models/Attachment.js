@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 
+// Embedded on Case.attachments; attachments are not stored in a separate collection.
 export const AttachmentSchema = new mongoose.Schema(
   {
     caseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Case', required: true, index: true },

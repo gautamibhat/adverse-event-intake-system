@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { assignCase, getCaseDetails, listCases, listReviewers } from '../api/adminApi.js';
 import TablePagination from '../components/TablePagination.jsx';
+import { formatDate } from '../utils/formatters.js';
 
 const PAGE_SIZE = 10;
 const STATUS_OPTIONS = [
@@ -19,10 +20,6 @@ const STATUS_OPTIONS = [
     queryValue: 'ready_for_reg_mapping'
   }
 ];
-
-function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : '—';
-}
 
 function getStatusOption(value) {
   return STATUS_OPTIONS.find((option) =>

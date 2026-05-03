@@ -98,14 +98,6 @@ export async function getCurrentUser(req, res, next) {
   }
 }
 
-export function getPublicNavigation(_req, res) {
-  res.status(200).json({
-    authenticated: false,
-    user: null,
-    navigation: getNavigationForUser()
-  });
-}
-
 export async function changePassword(req, res, next) {
   try {
     const user = await changeOwnPassword(

@@ -24,11 +24,6 @@ router.use(
   authorizePermissions([PERMISSIONS.CASE_REVIEW])
 );
 
-router.get('/summary', (_req, res) => {
-  res.status(200).json({
-    message: 'Reviewer API access granted'
-  });
-});
 router.get('/dashboard', getDashboard);
 router.get('/follow-ups', listFollowUps);
 router.get('/ready-for-mapping', listReadyForMapping);

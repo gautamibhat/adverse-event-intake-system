@@ -115,10 +115,10 @@ export async function updateFieldOverride({ sectionId, fieldPath, required, enab
   return override;
 }
 
-export async function isFieldEnabled(fieldPath) {
-  const config = await getEffectiveFormConfig();
+// export async function isFieldEnabled(fieldPath) {
+//   const config = await getEffectiveFormConfig();
 
-  return config.sections.some((section) =>
-    section.fields.some((field) => field.path === fieldPath && field.enabled !== false)
-  );
-}
+//   return config.sections.some((section) =>
+//     section.fields.some((field) => field.path === fieldPath && field.enabled !== false)
+//   );
+// }

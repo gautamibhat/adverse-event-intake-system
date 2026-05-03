@@ -1,10 +1,23 @@
 import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-dotenv.config();
+const currentFilePath = fileURLToPath(import.meta.url);
+const backendRoot = path.resolve(path.dirname(currentFilePath), '../..');
 
-if (process.env.NODE_ENV === 'production' && !process.env.AUTH_SECRET) {
-  throw new Error('AUTH_SECRET is required in production.');
-}
+dotenv.config({ path: path.join(backendRoot, '.env') });
+
+const AUTH_SECRET_MIN_LENGTH = 32;
+const AUTH_SECRET_PLACEHOLDER_PATTERNS = [
+  /^$/,
+  /placeholder/i,
+  /replace/i,
+  /change[-_ ]?me/i,
+  /development[-_ ]?only/i,
+  /example/i,
+  /generate/i,
+  /your[-_ ]?auth[-_ ]?secret/i
+];
 
 const defaultClientOrigins = [
   process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',
@@ -39,6 +52,34 @@ function parseDurationSeconds(value, fallbackSeconds) {
   return amount * multipliers[unit];
 }
 
+function validateAuthSecret(value) {
+  const authSecret = String(value || '').trim();
+
+  if (!authSecret) {
+    throw new Error('AUTH_SECRET is required. Copy backend/.env.example to backend/.env and set a strong local value.');
+  }
+
+  if (authSecret.length < AUTH_SECRET_MIN_LENGTH) {
+    throw new Error(`AUTH_SECRET must be at least ${AUTH_SECRET_MIN_LENGTH} characters long.`);
+  }
+
+  if (AUTH_SECRET_PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(authSecret))) {
+    throw new Error('AUTH_SECRET still appears to be a placeholder. Generate a strong local value before starting the backend.');
+  }
+
+  return authSecret;
+}
+
+function requiredLocalSecret(name, value) {
+  const cleanValue = String(value || '').trim();
+
+  if (!cleanValue) {
+    throw new Error(`${name} must be set in backend/.env for this command. Do not commit it.`);
+  }
+
+  return cleanValue;
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
@@ -49,7 +90,7 @@ export const env = {
     : defaultClientOrigins)
     .map((origin) => origin.trim())
     .filter((origin, index, origins) => origin && origins.indexOf(origin) === index),
-  authSecret: process.env.AUTH_SECRET ?? 'development-only-change-me',
+  authSecret: validateAuthSecret(process.env.AUTH_SECRET),
   refreshTokenCookieName: process.env.REFRESH_TOKEN_COOKIE_NAME ?? 'ae_refresh_token',
   accessTokenTtlSeconds: parseDurationSeconds(
     process.env.JWT_EXPIRES_IN ?? process.env.ACCESS_TOKEN_TTL_SECONDS,
@@ -63,10 +104,18 @@ export const env = {
   uploadDir: process.env.UPLOAD_DIR ?? 'uploads',
   seedDevUsers: process.env.SEED_DEV_USERS === 'true',
   defaultAdminEmail: process.env.DEFAULT_ADMIN_EMAIL ?? 'admin@example.com',
-  defaultAdminPassword: process.env.DEFAULT_ADMIN_PASSWORD ?? 'AdminPassword123',
+  defaultAdminPassword: process.env.DEFAULT_ADMIN_PASSWORD ?? '',
   defaultReviewerEmail: process.env.DEFAULT_REVIEWER_EMAIL ?? 'reviewer@example.com',
-  defaultReviewerPassword: process.env.DEFAULT_REVIEWER_PASSWORD ?? 'ReviewerPassword123',
+  defaultReviewerPassword: process.env.DEFAULT_REVIEWER_PASSWORD ?? '',
+  defaultReviewer2Email: process.env.DEFAULT_REVIEWER2_EMAIL ?? 'reviewer2@example.com',
+  defaultReviewer2Password: process.env.DEFAULT_REVIEWER2_PASSWORD ?? '',
   seedAdminEmail: process.env.SEED_ADMIN_EMAIL ?? '',
   seedAdminName: process.env.SEED_ADMIN_NAME ?? '',
-  seedAdminPassword: process.env.SEED_ADMIN_PASSWORD ?? ''
+  seedAdminPassword: process.env.SEED_ADMIN_PASSWORD ?? '',
+  resetAdminEmail: process.env.RESET_ADMIN_EMAIL ?? '',
+  resetAdminPassword: process.env.RESET_ADMIN_PASSWORD ?? ''
 };
+
+export function getRequiredLocalSecret(name) {
+  return requiredLocalSecret(name, process.env[name]);
+}

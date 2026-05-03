@@ -188,6 +188,13 @@ export async function seedDevelopmentUsers() {
       mustChangePassword: false
     },
     {
+      email: env.defaultReviewer2Email,
+      password: env.defaultReviewer2Password,
+      name: 'Review User 2',
+      role: ROLES.REVIEWER,
+      mustChangePassword: false
+    },
+    {
       email: env.defaultAdminEmail,
       password: env.defaultAdminPassword,
       name: 'Admin User',
@@ -197,6 +204,13 @@ export async function seedDevelopmentUsers() {
   ];
 
   for (const seed of seeds) {
+    if (!seed.password) {
+      throw new AppError(
+        `Password environment variable is required before seeding ${seed.email}. Set it in backend/.env; do not commit it.`,
+        500
+      );
+    }
+
     const existingUser = await findUserByEmail(seed.email);
 
     if (existingUser) {

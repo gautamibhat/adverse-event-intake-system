@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listFollowUps } from '../api/reviewerApi.js';
+import { formatDate } from '../utils/formatters.js';
 
 const STATUS_OPTIONS = ['', 'Open', 'Responded', 'Closed'];
-
-function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : '-';
-}
 
 export default function ReviewerFollowUpsPage() {
   const [status, setStatus] = useState('');

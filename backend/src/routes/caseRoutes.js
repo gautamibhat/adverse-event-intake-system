@@ -37,7 +37,7 @@ router.get('/ae-case-form-config', async (_req, res, next) => {
 // a unique case number as part of draft creation.
 router.post('/draft', draftWriteLimiter, createAndSaveDraftCase);
 
-// Retrieve a guest draft with the case ID and draft token.
+// Retrieve a guest draft with the case number and draft token.
 router.post('/draft/retrieve', draftWriteLimiter, retrieveDraft);
 
 router.get('/:caseNumber/attachments', listAttachments);

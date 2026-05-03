@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getReviewerDashboard } from '../api/reviewerApi.js';
+import { formatDate } from '../utils/formatters.js';
 
-function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : '-';
-}
 
 export default function ReviewerHomePage() {
   const [dashboard, setDashboard] = useState(null);

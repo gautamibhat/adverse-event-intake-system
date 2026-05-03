@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { formatFileSize, formatDate } from '../utils/formatters.js';
 import {
   createFollowUpRequest,
   downloadReviewerAttachment,
@@ -18,16 +19,6 @@ const REVIEW_OUTCOMES = [
   { value: 'Duplicate suspected', label: 'Duplicate suspected' },
   { value: 'Not reportable', label: 'Not reportable' }
 ];
-
-function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : '-';
-}
-
-function formatFileSize(sizeBytes = 0) {
-  if (!sizeBytes) return '-';
-  if (sizeBytes < 1024 * 1024) return `${Math.ceil(sizeBytes / 1024)} KB`;
-  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function formatValue(value) {
   if (value === true) return 'Yes';

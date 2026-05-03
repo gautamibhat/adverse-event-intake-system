@@ -228,19 +228,6 @@ const SafetyReportSchema = new Schema(
   { _id: false }
 );
 
-const AuditTrailSchema = new Schema(
-  {
-    action: { type: String, trim: true, required: true },
-    path: { type: String, trim: true, default: '' },
-    oldValue: { type: Schema.Types.Mixed, default: null },
-    newValue: { type: Schema.Types.Mixed, default: null },
-    reason: { type: String, trim: true, default: '' },
-    changedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
-    changedAt: { type: Date, default: Date.now }
-  },
-  { _id: true }
-);
-
 const ConsentSchema = new Schema(
   {
     consentObtained: { type: Boolean, default: false },
@@ -269,9 +256,11 @@ const CaseSchema = new Schema(
   {
     uuid: { type: String, default: () => randomUUID(), unique: true, index: true },
     casenumber: { type: String, required: true, unique: true, trim: true, index: true },
-    status: { type: String, enum: caseConstants.CASE_STATUS, index: true, default: caseConstants.CASE_STATUS_MAP.INCOMPLETE },
+    caseSubmitted: { type: Boolean, default: false },
+    readinessStatus: { type: String, enum: caseConstants.CASE_READINESS_STATUS_VALUES, index: true, default: caseConstants.CASE_READINESS_STATUS.INCOMPLETE },
     assignedReviewer: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
     assignedAt: { type: Date, default: null },
+    submittedAt: { type: Date, default: null, index: true },
     draftTokenHash: { type: String, default: '', select: false },
     draftTokenCreatedAt: { type: Date, default: null, select: false },
 
@@ -290,8 +279,7 @@ const CaseSchema = new Schema(
     
     attachments: { type: [AttachmentSchema], default: [] },
     consent: { type: ConsentSchema, default: () => ({}) },
-    reviewerReview: { type: ReviewerReviewSchema, default: () => ({}) },
-    auditTrail: { type: [AuditTrailSchema], default: [] }
+    reviewerReview: { type: ReviewerReviewSchema, default: () => ({}) }
   },
   {
     timestamps: true,

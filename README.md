@@ -88,14 +88,25 @@ AE Assist is a **consumer-first adverse event intake starter application**. This
    cp backend/.env.example backend/.env
    ```
 
-3. Start both services:
+3. Generate a strong local `AUTH_SECRET` and put it in `backend/.env`:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+   ```
+
+   Replace the placeholder `AUTH_SECRET` value in `backend/.env` with the generated value. Do not commit `backend/.env`.
+
+4. Start both services:
    ```bash
    npm run dev
    ```
 
-4. Open the app:
+5. Open the app:
    - Frontend: `http://localhost:5173`
    - Backend health: `http://localhost:4000/health`
+
+`backend/.env` is intentionally ignored by git and should contain local secrets only. `backend/.env.example` is safe to commit because it contains placeholders and non-secret demo emails only. Docker builds also exclude `.env` files through `.dockerignore`.
+
+Do not add real secrets, default passwords, reset passwords, or temporary bootstrap passwords to `backend/.env.example`, README examples, Docker files, or source code. Keep those values only in your local `backend/.env` or in your deployment secret manager.
 
 ---
 
@@ -106,11 +117,14 @@ AE Assist is a **consumer-first adverse event intake starter application**. This
 - `POST /api/auth/logout` → clear refresh cookie
 - `GET /api/cases/ae-case-form-config` → public intake config
 - `POST /api/cases/draft` → public create draft case
-- `PUT /api/cases/:caseId` → public save intake sections
-- `POST /api/cases/:caseId/submit` → public submit case
-- `GET /api/cases/:caseId` → fetch case
+- `POST /api/cases/draft/retrieve` → retrieve a draft with case number and draft token
+- `PUT /api/cases/:caseNumber` → public save intake sections
+- `POST /api/cases/:caseNumber/submit` → public submit case
+- `GET /api/cases/:caseNumber/attachments` → list draft attachments
+- `POST /api/cases/:caseNumber/attachments` → upload draft attachments
+- `DELETE /api/cases/:caseNumber/attachments/:attachmentId` → delete draft attachment
 
-Legacy `/cases/*` routes are still mounted for compatibility.
+Internal reviewer and admin APIs are mounted under `/api/reviewer` and `/api/admin`.
 
 Consumers/reporters do not need an account to submit adverse event reports. Internal areas use access tokens plus an HttpOnly refresh cookie.
 
@@ -120,10 +134,25 @@ Role values are defined in `backend/src/constants/auth.js`:
 - `reviewer`
 - `admin`
 
-Optional development login users can be seeded into MongoDB on backend startup with `SEED_DEV_USERS=true`:
+Optional development login users can be seeded into MongoDB on backend startup with `SEED_DEV_USERS=true`. Demo emails are non-secret placeholders:
 
-- `reviewer@example.com` / `ReviewerPassword123`
-- `admin@example.com` / `AdminPassword123`
+- `admin@example.com`
+- `reviewer@example.com`
+- `reviewer2@example.com`
+
+Passwords are never provided by shared env files. To enable local development seeding, set these values only in `backend/.env`:
+
+```env
+SEED_DEV_USERS=true
+DEFAULT_ADMIN_EMAIL=admin@example.com
+DEFAULT_ADMIN_PASSWORD=<local-admin-password>
+DEFAULT_REVIEWER_EMAIL=reviewer@example.com
+DEFAULT_REVIEWER_PASSWORD=<local-reviewer-password>
+DEFAULT_REVIEWER2_EMAIL=reviewer2@example.com
+DEFAULT_REVIEWER2_PASSWORD=<local-reviewer2-password>
+```
+
+The backend fails fast if `SEED_DEV_USERS=true` and any required local password is missing.
 
 ## Bootstrap the first admin
 
@@ -134,7 +163,7 @@ Set these values in `backend/.env`:
 ```env
 SEED_ADMIN_EMAIL=admin@example.com
 SEED_ADMIN_NAME=Admin User
-SEED_ADMIN_PASSWORD=replace-with-a-temporary-password
+SEED_ADMIN_PASSWORD=<local-temporary-password>
 ```
 
 Then run:
@@ -159,7 +188,7 @@ Set these values in `backend/.env`:
 
 ```env
 RESET_ADMIN_EMAIL=admin@example.com
-RESET_ADMIN_PASSWORD=replace-with-a-temporary-password
+RESET_ADMIN_PASSWORD=<local-temporary-password>
 ```
 
 Then run:
