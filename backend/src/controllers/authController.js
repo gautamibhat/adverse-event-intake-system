@@ -4,8 +4,9 @@ import {
   authenticateCredentials,
   createAccessToken,
   createRefreshToken,
+  revokeRefreshToken,
+  rotateRefreshToken,
   verifyAccessToken,
-  verifyRefreshToken
 } from '../services/authService.js';
 import { writeAuditLog } from '../services/auditService.js';
 import { changeOwnPassword } from '../services/userService.js';
@@ -47,7 +48,7 @@ export async function login(req, res, next) {
     const user = await authenticateCredentials(req.body?.email, req.body?.password);
     const settings = await getSystemSettings();
     const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
-    const refreshToken = createRefreshToken(user, settings.session.refreshTokenTtlSeconds);
+    const refreshToken = await createRefreshToken(user, settings.session.refreshTokenTtlSeconds);
 
     res.cookie(
       env.refreshTokenCookieName,
@@ -66,7 +67,13 @@ export async function login(req, res, next) {
   }
 }
 
-export async function logout(_req, res) {
+export async function logout(req, res) {
+  const refreshToken = req.cookies?.[env.refreshTokenCookieName];
+
+  if (refreshToken) {
+    await revokeRefreshToken(refreshToken);
+  }
+
   clearRefreshCookie(res);
   res.status(204).send();
 }
@@ -87,10 +94,17 @@ export async function getCurrentUser(req, res, next) {
       return res.status(200).json(buildSessionPayload());
     }
 
-    user = await verifyRefreshToken(refreshToken);
     const settings = await getSystemSettings();
+    const rotatedSession = await rotateRefreshToken(refreshToken, settings.session.refreshTokenTtlSeconds);
+
+    user = rotatedSession.user;
     const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
 
+    res.cookie(
+      env.refreshTokenCookieName,
+      rotatedSession.refreshToken,
+      refreshCookieOptions(settings.session.refreshTokenTtlSeconds)
+    );
     res.status(200).json(buildSessionPayload(user, accessToken));
   } catch (error) {
     clearRefreshCookie(res);
@@ -107,7 +121,12 @@ export async function changePassword(req, res, next) {
     );
     const settings = await getSystemSettings();
     const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
-    const refreshToken = createRefreshToken(user, settings.session.refreshTokenTtlSeconds);
+    const existingRefreshToken = req.cookies?.[env.refreshTokenCookieName];
+    const refreshToken = await createRefreshToken(user, settings.session.refreshTokenTtlSeconds);
+
+    if (existingRefreshToken) {
+      await revokeRefreshToken(existingRefreshToken);
+    }
 
     res.cookie(
       env.refreshTokenCookieName,

@@ -114,7 +114,7 @@ Do not add real secrets, default passwords, reset passwords, or temporary bootst
 
 - `GET /api/auth/me` → current user, permissions, and navigation config
 - `POST /api/auth/login` → internal user login
-- `POST /api/auth/logout` → clear refresh cookie
+- `POST /api/auth/logout` → revoke stored refresh token and clear refresh cookie
 - `GET /api/cases/ae-case-form-config` → public intake config
 - `POST /api/cases/draft` → public create draft case
 - `POST /api/cases/draft/retrieve` → retrieve a draft with case number and draft token
@@ -126,7 +126,7 @@ Do not add real secrets, default passwords, reset passwords, or temporary bootst
 
 Internal reviewer and admin APIs are mounted under `/api/reviewer` and `/api/admin`.
 
-Consumers/reporters do not need an account to submit adverse event reports. Internal areas use access tokens plus an HttpOnly refresh cookie.
+Consumers/reporters do not need an account to submit adverse event reports. Internal areas use short-lived access tokens plus an HttpOnly refresh cookie. Refresh tokens are stored server-side as hashes, rotated on refresh, and revoked on logout.
 
 Role values are defined in `backend/src/constants/auth.js`:
 

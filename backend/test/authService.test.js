@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  __setAuthServiceTestDependencies,
+  createRefreshToken,
+  revokeRefreshToken,
+  rotateRefreshToken,
+  verifyRefreshToken
+} from '../src/services/authService.js';
+
+const USER = Object.freeze({
+  id: '507f1f77bcf86cd799439011',
+  email: 'reviewer@example.com',
+  name: 'Review User',
+  role: 'reviewer',
+  permissions: ['case:review'],
+  mustChangePassword: false
+});
+
+function createFakeRefreshTokenModel() {
+  const records = [];
+
+  function findMatchingRecord(query = {}) {
+    return records.find((record) =>
+      Object.entries(query).every(([key, value]) => String(record[key]) === String(value))
+    ) || null;
+  }
+
+  return {
+    records,
+    async create(doc) {
+      const record = {
+        ...doc,
+        _id: `refresh-token-${records.length + 1}`,
+        async save() {
+          return this;
+        }
+      };
+
+      records.push(record);
+      return record;
+    },
+    findOne(query) {
+      return {
+        async select() {
+          return findMatchingRecord(query);
+        }
+      };
+    }
+  };
+}
+
+function installAuthTestDependencies({ now = 1_000_000 } = {}) {
+  const model = createFakeRefreshTokenModel();
+  let currentTime = now;
+
+  __setAuthServiceTestDependencies({
+    RefreshTokenModel: model,
+    findActiveUserByIdFn: async (userId) => {
+      if (userId !== USER.id) {
+        throw new Error(`Unexpected user lookup: ${userId}`);
+      }
+
+      return USER;
+    },
+    now: () => currentTime
+  });
+
+  return {
+    model,
+    setNow(nextNow) {
+      currentTime = nextNow;
+    }
+  };
+}
+
+test.afterEach(() => {
+  __setAuthServiceTestDependencies();
+});
+
+test('login refresh token issuance stores only a server-side hash', async () => {
+  const { model } = installAuthTestDependencies();
+  const refreshToken = await createRefreshToken(USER, 60);
+
+  assert.equal(model.records.length, 1);
+  assert.ok(model.records[0].jti);
+  assert.equal(model.records[0].userId, USER.id);
+  assert.ok(model.records[0].expiresAt instanceof Date);
+  assert.equal(model.records[0].revokedAt, undefined);
+  assert.notEqual(model.records[0].tokenHash, refreshToken);
+  assert.match(model.records[0].tokenHash, /^[a-f0-9]{64}$/);
+});
+
+test('refresh rotates token and revokes the previous token', async () => {
+  const { model } = installAuthTestDependencies();
+  const firstRefreshToken = await createRefreshToken(USER, 60);
+  const rotated = await rotateRefreshToken(firstRefreshToken, 60);
+
+  assert.equal(rotated.user.id, USER.id);
+  assert.ok(rotated.refreshToken);
+  assert.notEqual(rotated.refreshToken, firstRefreshToken);
+  assert.equal(model.records.length, 2);
+  assert.ok(model.records[0].revokedAt instanceof Date);
+  assert.equal(model.records[1].revokedAt, undefined);
+});
+
+test('logout revokes the refresh token', async () => {
+  installAuthTestDependencies();
+  const refreshToken = await createRefreshToken(USER, 60);
+
+  assert.equal(await revokeRefreshToken(refreshToken), true);
+
+  await assert.rejects(
+    () => verifyRefreshToken(refreshToken),
+    /Refresh token is invalid or has been revoked/
+  );
+});
+
+test('revoked refresh token reuse is rejected', async () => {
+  installAuthTestDependencies();
+  const refreshToken = await createRefreshToken(USER, 60);
+
+  await revokeRefreshToken(refreshToken);
+
+  await assert.rejects(
+    () => rotateRefreshToken(refreshToken, 60),
+    /Refresh token is invalid or has been revoked/
+  );
+});
+
+test('expired refresh token is rejected', async () => {
+  const { setNow } = installAuthTestDependencies({ now: 1_000_000 });
+  const refreshToken = await createRefreshToken(USER, 1);
+
+  setNow(1_002_000);
+
+  await assert.rejects(
+    () => rotateRefreshToken(refreshToken, 60),
+    /Authentication token expired/
+  );
+});

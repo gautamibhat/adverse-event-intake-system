@@ -1,9 +1,13 @@
 import crypto from 'crypto';
 import { env } from '../config/env.js';
+import { RefreshToken } from '../models/RefreshToken.js';
 import { AppError } from '../utils/appError.js';
 import { findActiveUserById, findUserByEmail } from './userService.js';
 
 const TOKEN_VERSION = 1;
+let refreshTokenModel = RefreshToken;
+let activeUserLookup = findActiveUserById;
+let nowProvider = () => Date.now();
 
 function base64UrlEncode(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -16,8 +20,15 @@ function sign(value) {
     .digest('base64url');
 }
 
+function hashToken(token) {
+  return crypto
+    .createHash('sha256')
+    .update(String(token))
+    .digest('hex');
+}
+
 function createToken(user, type, ttlSeconds) {
-  const now = Math.floor(Date.now() / 1000);
+  const now = Math.floor(nowProvider() / 1000);
   const payload = {
     v: TOKEN_VERSION,
     type,
@@ -27,6 +38,7 @@ function createToken(user, type, ttlSeconds) {
     role: user.role,
     permissions: user.permissions,
     mustChangePassword: user.mustChangePassword,
+    jti: type === 'refresh' ? crypto.randomUUID() : undefined,
     iat: now,
     exp: now + ttlSeconds
   };
@@ -52,7 +64,7 @@ function verifyToken(token, expectedType) {
   }
 
   const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
-  const now = Math.floor(Date.now() / 1000);
+  const now = Math.floor(nowProvider() / 1000);
 
   if (payload.type !== expectedType || payload.v !== TOKEN_VERSION) {
     throw new AppError('Invalid authentication token', 401);
@@ -63,6 +75,19 @@ function verifyToken(token, expectedType) {
   }
 
   return payload;
+}
+
+function getRefreshTokenQuery(payload, token) {
+  return {
+    jti: payload.jti,
+    tokenHash: hashToken(token)
+  };
+}
+
+function assertRefreshPayload(payload) {
+  if (!payload.jti || !payload.sub) {
+    throw new AppError('Invalid authentication token', 401);
+  }
 }
 
 export async function authenticateCredentials(email, password) {
@@ -79,16 +104,89 @@ export function createAccessToken(user, ttlSeconds = env.accessTokenTtlSeconds) 
   return createToken(user, 'access', ttlSeconds);
 }
 
-export function createRefreshToken(user, ttlSeconds = env.refreshTokenTtlSeconds) {
-  return createToken(user, 'refresh', ttlSeconds);
+export async function createRefreshToken(user, ttlSeconds = env.refreshTokenTtlSeconds) {
+  const refreshToken = createToken(user, 'refresh', ttlSeconds);
+  const payload = verifyToken(refreshToken, 'refresh');
+  assertRefreshPayload(payload);
+
+  await refreshTokenModel.create({
+    jti: payload.jti,
+    userId: payload.sub,
+    tokenHash: hashToken(refreshToken),
+    expiresAt: new Date(payload.exp * 1000)
+  });
+
+  return refreshToken;
 }
 
 export async function verifyAccessToken(token) {
   const payload = verifyToken(token, 'access');
-  return findActiveUserById(payload.sub);
+  return activeUserLookup(payload.sub);
 }
 
 export async function verifyRefreshToken(token) {
   const payload = verifyToken(token, 'refresh');
-  return findActiveUserById(payload.sub);
+  assertRefreshPayload(payload);
+
+  const storedToken = await refreshTokenModel.findOne(getRefreshTokenQuery(payload, token)).select('+tokenHash');
+
+  if (!storedToken || storedToken.revokedAt) {
+    throw new AppError('Refresh token is invalid or has been revoked', 401);
+  }
+
+  if (storedToken.expiresAt.getTime() <= nowProvider()) {
+    throw new AppError('Refresh token expired', 401);
+  }
+
+  return activeUserLookup(payload.sub);
+}
+
+export async function rotateRefreshToken(token, ttlSeconds = env.refreshTokenTtlSeconds) {
+  const payload = verifyToken(token, 'refresh');
+  assertRefreshPayload(payload);
+
+  const storedToken = await refreshTokenModel.findOne(getRefreshTokenQuery(payload, token)).select('+tokenHash');
+
+  if (!storedToken || storedToken.revokedAt) {
+    throw new AppError('Refresh token is invalid or has been revoked', 401);
+  }
+
+  if (storedToken.expiresAt.getTime() <= nowProvider()) {
+    throw new AppError('Refresh token expired', 401);
+  }
+
+  const user = await activeUserLookup(payload.sub);
+  const refreshToken = await createRefreshToken(user, ttlSeconds);
+  storedToken.revokedAt = new Date(nowProvider());
+  await storedToken.save();
+
+  return { user, refreshToken };
+}
+
+export async function revokeRefreshToken(token) {
+  try {
+    const payload = verifyToken(token, 'refresh');
+    assertRefreshPayload(payload);
+    const storedToken = await refreshTokenModel.findOne(getRefreshTokenQuery(payload, token)).select('+tokenHash');
+
+    if (!storedToken || storedToken.revokedAt) {
+      return false;
+    }
+
+    storedToken.revokedAt = new Date(nowProvider());
+    await storedToken.save();
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
+export function __setAuthServiceTestDependencies({
+  RefreshTokenModel = RefreshToken,
+  findActiveUserByIdFn = findActiveUserById,
+  now = () => Date.now()
+} = {}) {
+  refreshTokenModel = RefreshTokenModel;
+  activeUserLookup = findActiveUserByIdFn;
+  nowProvider = now;
 }
