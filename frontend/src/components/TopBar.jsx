@@ -14,14 +14,14 @@ export default function TopBar({ title }) {
   }
 
   return (
-    <header className="header">
-      <h1>{title}</h1>
+    <header className="tc-topbar">
+      <h1 className="tc-topbar-title">{title}</h1>
 
-      <div className="top-actions">
+      <div className="tc-topbar-actions">
         <button
           aria-expanded={menuOpen}
           aria-haspopup="menu"
-          className="menu-button"
+          className="tc-menu-trigger"
           onClick={() => setMenuOpen((open) => !open)}
           type="button"
         >
@@ -29,19 +29,21 @@ export default function TopBar({ title }) {
         </button>
 
         {menuOpen ? (
-          <div className="dropdown" role="menu">
-            <a href="mailto:support@example.com" role="menuitem">Help</a>
+          <div className="tc-dropdown" role="menu">
+            <a className="tc-dropdown-item" href="mailto:support@example.com" role="menuitem">
+              Help
+            </a>
             {authenticated ? (
               <>
-                <span className="dropdown-label">
+                <span className="tc-dropdown-label">
                   {user?.name || user?.email}
                 </span>
-                <button onClick={handleLogout} role="menuitem" type="button">
+                <button className="tc-dropdown-item" onClick={handleLogout} role="menuitem" type="button">
                   Sign out
                 </button>
               </>
             ) : (
-              <NavLink to="/login" role="menuitem" onClick={() => setMenuOpen(false)}>
+              <NavLink className="tc-dropdown-item" role="menuitem" to="/login" onClick={() => setMenuOpen(false)}>
                 Sign in
               </NavLink>
             )}
