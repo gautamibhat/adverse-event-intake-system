@@ -98,5 +98,83 @@
   .tc-side-nav-link[aria-current="page"] .tc-nav-marker {
     @apply bg-teal-300 shadow-[0_0_0_1px_rgba(94,234,212,0.4)];
   }
+
+  /* —— Portal shell (main column: flex scroll chain for wide / tall tables) —— */
+  .tc-app-shell {
+    @apply flex min-h-[100dvh] w-full min-w-0 flex-row bg-slate-950 text-slate-100;
+  }
+
+  .tc-app-shell--guest {
+    @apply flex-col;
+  }
+
+  .tc-content-shell {
+    @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-slate-700/50 bg-[#0b1120];
+  }
+
+  .tc-content-shell--solo {
+    @apply border-l-0;
+  }
+
+  .tc-portal-header {
+    @apply shrink-0 border-b border-slate-800/90 bg-slate-950/90 px-4 py-3 backdrop-blur-sm sm:px-6 sm:py-4;
+  }
+
+  .tc-portal-title {
+    @apply m-0 text-lg font-semibold tracking-tight text-white sm:text-xl;
+  }
+
+  .tc-portal-main {
+    @apply flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden;
+  }
+
+  .tc-portal-outlet {
+    @apply mx-auto w-full max-w-[min(100%,96rem)] min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6;
+  }
+
+  .tc-portal-card {
+    @apply rounded-xl border border-slate-700/70 bg-[#111827]/90 p-6 shadow-inner;
+  }
+
+  .tc-portal-muted {
+    @apply m-0 text-sm text-slate-400;
+  }
+
+  /* Tables inside outlet: horizontal scroll + sticky header (used by admin/reviewer pages) */
+  .table-wrap {
+    @apply min-w-0 max-w-full overflow-x-auto rounded-lg border border-slate-700/70 bg-[#111827]/80 shadow-inner ring-1 ring-slate-800/40;
+  }
+
+  .table-wrap.scroll-table {
+    @apply max-h-[min(32rem,60vh)] overflow-y-auto overscroll-contain;
+  }
+
+  .table-wrap table {
+    @apply w-full min-w-[36rem] border-collapse text-left text-sm;
+  }
+
+  .table-wrap thead {
+    @apply sticky top-0 z-[1] bg-[#0f172a] shadow-[inset_0_-1px_0_0_rgba(51,65,85,0.9)];
+  }
+
+  .table-wrap th {
+    @apply whitespace-nowrap border-b border-slate-600 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400;
+  }
+
+  .table-wrap td {
+    @apply border-b border-slate-700/70 px-3 py-2.5 text-slate-200;
+  }
+
+  .table-wrap tbody tr:hover td {
+    @apply bg-slate-800/40;
+  }
+
+  .table-wrap tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .table-wrap a {
+    @apply font-medium text-teal-400 no-underline transition-colors hover:text-teal-300;
+  }
 }
 
