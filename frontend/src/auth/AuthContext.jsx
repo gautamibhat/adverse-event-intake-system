@@ -106,9 +106,10 @@ export function AuthProvider({ children }) {
             : ''
       });
     } catch (error) {
-      clearSessionState({
-        message: error.response?.status === 401 ? 'Your session has expired. Please log in again.' : ''
-      });
+      // Do not persist a generic "session expired" message here: a 401 on /api/auth/me during
+      // cold load (e.g. stale refresh cookie) would re-set it on every refresh. Explicit expiry
+      // paths (idle, interceptor, session replaced) already set message before redirect.
+      clearSessionState({ message: '' });
     }
   }, [clearSessionState]);
 
@@ -255,15 +256,20 @@ export function AuthProvider({ children }) {
     return nextSession;
   }, []);
 
+  const dismissAuthMessage = useCallback(() => {
+    setSession((current) => ({ ...current, message: '' }));
+  }, []);
+
   const value = useMemo(
     () => ({
       ...session,
       changePassword,
+      dismissAuthMessage,
       signIn,
       signOut,
       reloadCurrentUser: loadCurrentUser
     }),
-    [changePassword, loadCurrentUser, session, signIn, signOut]
+    [changePassword, dismissAuthMessage, loadCurrentUser, session, signIn, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

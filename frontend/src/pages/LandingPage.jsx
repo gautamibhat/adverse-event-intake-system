@@ -11,7 +11,7 @@ import LoginForm from '../components/LoginForm.jsx';
 import landingPageBg from '../assets/landing_page_bg.png';
 
 export default function LandingPage() {
-  const { authenticated, loading, user } = useAuth();
+  const { authenticated, dismissAuthMessage, loading, message, user } = useAuth();
   const navigate = useNavigate();
   const [loginOpen, setLoginOpen] = useState(false);
   const [draftOpen, setDraftOpen] = useState(false);
@@ -70,6 +70,21 @@ export default function LandingPage() {
 
       <section className="relative z-10 mx-auto flex h-[calc(100vh-10.5rem)] max-w-[78rem] flex-col px-6 sm:px-10 lg:px-0">
         <div className="grid min-h-0 flex-1 grid-rows-[auto_auto_auto] pt-14">
+          {message ? (
+            <div
+              className="mb-6 flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-foreground sm:flex-row sm:items-center sm:justify-between"
+              role="alert"
+            >
+              <p className="font-medium">{message}</p>
+              <button
+                className="h-9 shrink-0 self-start border border-border bg-card px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground sm:self-auto"
+                onClick={() => dismissAuthMessage()}
+                type="button"
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : null}
           <div className="grid items-center gap-8 lg:grid-cols-[1fr_34rem]">
             <div className="max-w-2xl">
               <h1 className="text-[4rem] font-semibold leading-[1.08] tracking-tight text-foreground">
@@ -166,7 +181,10 @@ export default function LandingPage() {
                 Close
               </button>
             </div>
-            <LoginForm onSuccess={(_session, nextPath) => navigate(nextPath, { replace: true })} />
+            <LoginForm
+              suppressSessionMessage
+              onSuccess={(_session, nextPath) => navigate(nextPath, { replace: true })}
+            />
           </section>
         </div>
       ) : null}

@@ -42,6 +42,12 @@ function createToken(user, type, ttlSeconds) {
     iat: now,
     exp: now + ttlSeconds
   };
+
+  if (type === 'access') {
+    const sv = Number(user.authSessionVersion ?? 0);
+    payload.sv = Number.isFinite(sv) && sv >= 0 ? sv : 0;
+  }
+
   const encodedPayload = base64UrlEncode(payload);
 
   return `${encodedPayload}.${sign(encodedPayload)}`;
@@ -128,7 +134,19 @@ export async function createRefreshToken(user, ttlSeconds = env.refreshTokenTtlS
 
 export async function verifyAccessToken(token) {
   const payload = verifyToken(token, 'access');
-  return activeUserLookup(payload.sub);
+
+  // Reject legacy access tokens without sv (strict session); forces re-login once after deploy.
+  if (payload.sv === undefined || payload.sv === null) {
+    throw new AppError('Session replaced. Please log in again.', 401);
+  }
+
+  const user = await activeUserLookup(payload.sub);
+
+  if (Number(payload.sv) !== Number(user.authSessionVersion ?? 0)) {
+    throw new AppError('Session replaced. Please log in again.', 401);
+  }
+
+  return user;
 }
 
 export async function verifyRefreshToken(token) {
