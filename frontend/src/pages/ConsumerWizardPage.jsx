@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import MultiStepIntakeForm from '../components/MultiStepIntakeForm.jsx';
 import {
@@ -11,10 +11,8 @@ import {
   deleteCaseAttachment,
   submitCase
 } from '../api/caseApi.js';
-import { FORM_HELPER_TEXT } from '../constants/formText.js';
 import { BUTTON_LABELS, COMMON_LABELS, LOADING_TEXT } from '../constants/uiLabels.js';
 import { queryKeys } from '../query/queryKeys.js';
-import { getStatusLabel } from '../utils/statusUtils.js';
 
 function getEmptyValue(field) {
   if (field.dataType === 'boolean') return null;
@@ -189,17 +187,8 @@ export default function ConsumerWizardPage() {
     }
   }, [restoredDraft, restoredDraftToken]);
 
-  const heading = useMemo(() => {
-    if (!caseNumber) return 'New adverse event case';
-    return `Case ${caseNumber}`;
-  }, [caseNumber]);
-
   const defaultCaseStatus =
     formConfig?.enums?.CASE_STATUS_MAP?.INCOMPLETE ?? 'Incomplete';
-  const caseStatusLabel = getStatusLabel(
-    status || defaultCaseStatus,
-    formConfig?.enums?.CASE_STATUS_MAP
-  );
 
   function handleStartNewReport() {
     setFlowMode('form');
@@ -259,6 +248,7 @@ export default function ConsumerWizardPage() {
       }
 
       setStatus(saved.status || defaultCaseStatus);
+      setFlowMode('saved');
       return {
         caseNumber: saved.casenumber,
         draftToken: activeDraftToken,
@@ -340,42 +330,22 @@ export default function ConsumerWizardPage() {
         activeDraftToken,
         values
       });
-      setDraftToken('');
+      setDraftToken(activeDraftToken);
       setNewDraftToken('');
       setStatus(
         submitted.status ||
         formConfig?.enums?.CASE_STATUS_MAP?.SUBMITTED ||
         'Submitted'
       );
+      setFlowMode('saved');
     } catch (err) {
       setLocalError(err.response?.data?.message || 'Failed to submit case.');
     }
   }
 
   return (
-    <div className="min-h-0 w-full min-w-0 bg-muted/20 px-0 pb-16 pt-0">
-      <div className="mx-auto w-full max-w-7xl space-y-3">
-        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-base font-semibold text-foreground">Adverse event report</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {FORM_HELPER_TEXT.draftCreatedOnSave}
-              </p>
-            </div>
-            <button
-              className="h-10 rounded-lg border border-border bg-background px-4 text-sm font-medium text-primary hover:bg-muted"
-              onClick={() => {
-                setDraftModalOpen(true);
-                setLocalError('');
-              }}
-              type="button"
-            >
-              Continue saved draft
-            </button>
-          </div>
-        </section>
-
+    <div className="-mx-4 h-full min-h-0 w-auto bg-muted/20 sm:-mx-6 lg:-mx-8">
+      <div className="mx-auto flex w-full max-w-none flex-col gap-2 px-2 py-2 sm:px-3 lg:px-4">
         {draftModalOpen ? (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm">
             <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-lg">
@@ -435,20 +405,7 @@ export default function ConsumerWizardPage() {
           </div>
         ) : null}
 
-        {flowMode === 'form' ? (
-          <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-            <div>
-              <h2 className="text-base font-semibold text-foreground">{heading}</h2>
-            </div>
-
-            <p className="mt-2 inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
-              {`${COMMON_LABELS.status}: `}
-              <strong className="font-medium text-muted-foreground">{caseStatusLabel}</strong>
-            </p>
-          </section>
-        ) : null}
-
-        {flowMode === 'form' && newDraftToken ? (
+      {flowMode !== 'form' ? (
           <section className="space-y-2 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
             <strong className="text-sm font-semibold text-foreground">Save this case ID and draft token.</strong>
             <p className="text-sm text-muted-foreground">
@@ -475,12 +432,12 @@ export default function ConsumerWizardPage() {
                 <span className="text-xs font-medium text-muted-foreground">Draft token</span>
                 <div className="mt-1 flex items-center gap-2">
                   <code className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap rounded bg-muted px-2 py-1 text-xs text-foreground">
-                    {newDraftToken}
+                  {draftToken}
                   </code>
                   <button
                     className="h-8 rounded-md border border-border bg-background px-3 text-xs text-primary hover:bg-muted"
                     type="button"
-                    onClick={() => copyText(newDraftToken)}
+                  onClick={() => copyText(draftToken)}
                   >
                     {BUTTON_LABELS.copy}
                   </button>
@@ -490,26 +447,32 @@ export default function ConsumerWizardPage() {
           </section>
         ) : null}
 
-        {error ? <p className="error">{error}</p> : null}
+        {error ? (
+          <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground">
+            {error}
+          </p>
+        ) : null}
 
         {flowMode !== 'form' ? null : !formConfig || !initialValues ? (
           <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
             <p className="text-sm text-muted-foreground">{LOADING_TEXT.form}</p>
           </section>
         ) : (
-          <MultiStepIntakeForm
-            config={formConfig}
-            initialValues={initialValues}
-            pending={pending}
-            caseStatus={status}
-            caseNumber={caseNumber}
-            draftToken={draftToken}
-            onEnsureDraft={handleEnsureDraft}
-            onUploadAttachments={handleUploadAttachments}
-            onDeleteAttachment={handleDeleteAttachment}
-            onSaveDraft={handleSaveDraft}
-            onSubmitCase={handleSubmit}
-          />
+          <div>
+            <MultiStepIntakeForm
+              config={formConfig}
+              initialValues={initialValues}
+              pending={pending}
+              caseStatus={status}
+              caseNumber={caseNumber}
+              draftToken={draftToken}
+              onEnsureDraft={handleEnsureDraft}
+              onUploadAttachments={handleUploadAttachments}
+              onDeleteAttachment={handleDeleteAttachment}
+              onSaveDraft={handleSaveDraft}
+              onSubmitCase={handleSubmit}
+            />
+          </div>
         )}
       </div>
     </div>

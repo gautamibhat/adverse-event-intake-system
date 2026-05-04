@@ -242,6 +242,76 @@ function hasValue(value) {
   return Boolean(value);
 }
 
+function isFieldRequired(field) {
+  if (field.required === true || field.required === 1) return true;
+  if (typeof field.required === 'string') {
+    const normalized = field.required.trim().toLowerCase();
+    return normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'y';
+  }
+  return false;
+}
+
+function hasAnyValueInEntry(values, section, entryIndex) {
+  return section.fields.some((field) =>
+    hasValue(getValueByPath(values, withArrayIndex(field.path, entryIndex)))
+  );
+}
+
+function hasReadinessValue(value, unknownValues = []) {
+  if (value === undefined || value === null) return false;
+
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    const blockedValues = new Set([
+      '',
+      'unknown',
+      'not specified',
+      ...unknownValues.map((item) => String(item).trim().toLowerCase())
+    ]);
+    return !blockedValues.has(normalized);
+  }
+
+  if (typeof value === 'number') {
+    return Number.isFinite(value);
+  }
+
+  if (typeof value === 'boolean') {
+    return true;
+  }
+
+  if (value instanceof Date) {
+    return !Number.isNaN(value.getTime());
+  }
+
+  return true;
+}
+
+function getValuesByConfigPath(source, configPath) {
+  const results = [];
+
+  function walk(current, parts) {
+    if (!parts.length) {
+      results.push(current);
+      return;
+    }
+
+    const [rawPart, ...rest] = parts;
+    const isArray = rawPart.includes('[]');
+    const part = rawPart.replace('[]', '');
+
+    if (isArray) {
+      const entries = Array.isArray(current?.[part]) ? current[part] : [];
+      entries.forEach((entry) => walk(entry, rest));
+      return;
+    }
+
+    walk(current?.[part], rest);
+  }
+
+  walk(source, configPath.split('.'));
+  return results;
+}
+
 function FieldRenderer({ field, values, onChange }) {
   const value = getValueByPath(values, field.path);
 
@@ -616,32 +686,46 @@ export default function MultiStepIntakeForm({
   }
 
   function validateRequiredFields() {
-    for (const section of sections) {
+    for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex += 1) {
+      const section = sections[sectionIndex];
       for (const field of section.fields) {
-        if (field.enabled === false || field.required !== true) {
+        if (field.enabled === false || !isFieldRequired(field)) {
           continue;
         }
 
         if (section.repeatable) {
           const entries = getArrayByPath(values, section.modelPath);
-          const hasAnyEntryValue = entries.some((_entry, entryIndex) =>
-            hasValue(getValueByPath(values, withArrayIndex(field.path, entryIndex)))
-          );
+          const populatedEntryIndexes = entries
+            .map((_entry, entryIndex) => entryIndex)
+            .filter((entryIndex) => hasAnyValueInEntry(values, section, entryIndex));
 
-          if (!hasAnyEntryValue) {
-            return `${field.label} is required.`;
+          // Untouched repeatable sections are allowed; validate only populated entries.
+          if (!populatedEntryIndexes.length) {
+            continue;
+          }
+
+          for (const entryIndex of populatedEntryIndexes) {
+            if (!hasValue(getValueByPath(values, withArrayIndex(field.path, entryIndex)))) {
+              return {
+                message: `${field.label} is required in ${section.label} ${entryIndex + 1}.`,
+                stepIndex: sectionIndex
+              };
+            }
           }
 
           continue;
         }
 
         if (!hasValue(getValueByPath(values, field.path))) {
-          return `${field.label} is required.`;
+          return {
+            message: `${field.label} is required.`,
+            stepIndex: sectionIndex
+          };
         }
       }
     }
 
-    return '';
+    return null;
   }
 
   function handleAddEntry(section) {
@@ -718,6 +802,19 @@ export default function MultiStepIntakeForm({
   const isLastStep = activeStep === sections.length;
   const isLastDataStep = activeStep === sections.length - 1;
   const canSubmitFromCurrentStep = isLastStep || isLastDataStep;
+  const steps = [
+    ...sections.map((section) => ({
+      id: section.id,
+      label: section.label,
+      description: section.repeatable ? 'Can include multiple records.' : ''
+    })),
+    {
+      id: 'attachments',
+      label: FORM_STATIC_LABELS.supportingDocuments,
+      description: 'Upload supporting files before final submit.'
+    }
+  ];
+  const progressPercent = ((activeStep + 1) / steps.length) * 100;
 
   if (!activeSection && !isAttachmentStep) {
     return null;
@@ -732,205 +829,427 @@ export default function MultiStepIntakeForm({
   const openEntries = activeSection
     ? openEntriesBySection[getSectionKey(activeSection)] || [0]
     : [0];
+  const flatFields = sections.flatMap((section) => section.fields || []);
+
+  function isConfigFieldEnabled(fieldPath) {
+    const field = flatFields.find((item) => item.path === fieldPath);
+    return field ? field.enabled !== false : true;
+  }
+
+  function getStepIndexByFieldPath(fieldPath) {
+    const normalizedPath = fieldPath.replace(/\[\d+\]/g, '[]');
+    const matchingIndex = sections.findIndex((section) =>
+      (section.fields || []).some((field) => field.path === normalizedPath)
+    );
+    return matchingIndex >= 0 ? matchingIndex : 0;
+  }
+
+  function getStepIndexByPrefix(prefix) {
+    const matchingIndex = sections.findIndex((section) =>
+      (section.fields || []).some((field) => field.path.startsWith(prefix))
+    );
+    return matchingIndex >= 0 ? matchingIndex : 0;
+  }
+
+  function validateSubmissionReadiness() {
+    const reporters = Array.isArray(values.primarysource) ? values.primarysource : [];
+    const reporterIdentityFields = [
+      'reportergivename',
+      'reporterfamilyname',
+      'reporterorganization',
+      'reporteremail',
+      'reporterphone',
+      'reportercountry',
+      'qualification'
+    ].filter((name) => isConfigFieldEnabled(`primarysource[].${name}`));
+    const hasIdentifiableReporter = !reporterIdentityFields.length || reporters.some((reporter) =>
+      reporterIdentityFields.some((name) => hasReadinessValue(reporter?.[name]))
+    );
+    if (!hasIdentifiableReporter) {
+      return {
+        message: 'At least one identifiable reporter is required.',
+        stepIndex: getStepIndexByPrefix('primarysource.')
+      };
+    }
+
+    const patientIdentityChecks = [
+      ['patientinitial'],
+      ['patientgivename'],
+      ['patientfamilyname'],
+      ['patientgpmedicalrecordnumber'],
+      ['patientspecialistrecordnumber'],
+      ['patienthospitalrecordnumber'],
+      ['patientinvestigationnumber'],
+      ['patientbirthdate'],
+      ['patientonsetage'],
+      ['patientagegroup'],
+      ['patientsex', ['unknown', 'not specified']]
+    ];
+    const enabledPatientIdentityChecks = patientIdentityChecks
+      .filter(([name]) => isConfigFieldEnabled(`patient.${name}`));
+    const hasIdentifiablePatient = !enabledPatientIdentityChecks.length || enabledPatientIdentityChecks.some(([name, unknownValues = []]) =>
+      hasReadinessValue(values.patient?.[name], unknownValues)
+    );
+    if (!hasIdentifiablePatient) {
+      return {
+        message: 'At least one identifiable patient detail is required.',
+        stepIndex: getStepIndexByPrefix('patient.')
+      };
+    }
+
+    const reactions = Array.isArray(values.reaction) ? values.reaction : [];
+    const reactionEnabled = isConfigFieldEnabled('reaction[].primarysourcereaction');
+    const hasReaction = !reactionEnabled || reactions.some((reaction) =>
+      hasReadinessValue(reaction?.primarysourcereaction)
+    );
+    const deathFields = [
+      'patientdeath.patientdeathdate',
+      'patientdeath.patientdeathreport',
+      'patientdeath.patientautopsyyesno',
+      'patientdeath.patientdetermineautopsy'
+    ].filter((path) => isConfigFieldEnabled(path));
+    const hasDeathDetail = !deathFields.length || deathFields.some((path) => {
+      const key = path.split('.').pop();
+      return hasReadinessValue(values.patientdeath?.[key]);
+    });
+    if (!hasReaction && !hasDeathDetail) {
+      return {
+        message: 'At least one reaction/event or death detail is required.',
+        stepIndex: getStepIndexByPrefix('reaction.')
+      };
+    }
+
+    const drugCharacterizationEnabled = isConfigFieldEnabled('drugs[].drugcharacterization');
+    const medicinalProductEnabled = isConfigFieldEnabled('drugs[].medicinalproduct');
+    const drugs = Array.isArray(values.drugs) ? values.drugs : [];
+    const suspectEnum = config.enums?.DRUG_CHARACTERIZATION_MAP?.SUSPECT;
+    const isSuspectDrug = (drug) => {
+      if (!drugCharacterizationEnabled) return true;
+      if (suspectEnum !== undefined) {
+        return drug?.drugcharacterization === suspectEnum;
+      }
+      const normalized = String(drug?.drugcharacterization ?? '').trim().toLowerCase();
+      return normalized === 'suspect' || normalized === '1';
+    };
+    const hasAtLeastOneSuspectDrug = (
+      !drugCharacterizationEnabled ||
+      !medicinalProductEnabled ||
+      drugs.some((drug) =>
+        isSuspectDrug(drug) &&
+        hasReadinessValue(drug?.medicinalproduct)
+      )
+    );
+    if (!hasAtLeastOneSuspectDrug) {
+      return {
+        message: 'At least one suspect drug with medicinal product name is required.',
+        stepIndex: getStepIndexByPrefix('drugs.')
+      };
+    }
+
+    for (const field of flatFields) {
+      if (field.enabled === false || field.required !== true) {
+        continue;
+      }
+      const valuesByPath = getValuesByConfigPath(values, field.path);
+      if (!valuesByPath.some((value) => hasReadinessValue(value))) {
+        return {
+          message: `${field.label} is required.`,
+          stepIndex: getStepIndexByFieldPath(field.path)
+        };
+      }
+    }
+
+    if (
+      isConfigFieldEnabled('drugs[].drugrecurreadministration') &&
+      isConfigFieldEnabled('drugs[].drugrecuraction')
+    ) {
+      for (let index = 0; index < drugs.length; index += 1) {
+        if (
+          drugs[index]?.drugrecurreadministration === true &&
+          !hasReadinessValue(drugs[index]?.drugrecuraction)
+        ) {
+          return {
+            message: 'Drug recurrence action is required when drug readministration recurrence is yes.',
+            stepIndex: getStepIndexByPrefix('drugs.')
+          };
+        }
+      }
+    }
+
+    return null;
+  }
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]"
       onSubmit={(event) => {
         event.preventDefault();
-        const error = validateRequiredFields();
+        const validationResult = validateRequiredFields();
 
-        if (error) {
-          setValidationError(error);
+        if (validationResult) {
+          setValidationError(validationResult.message);
+          setActiveStep(validationResult.stepIndex);
+          return;
+        }
+
+        const submissionValidationResult = validateSubmissionReadiness();
+        if (submissionValidationResult) {
+          setValidationError(submissionValidationResult.message);
+          setActiveStep(submissionValidationResult.stepIndex);
           return;
         }
 
         onSubmitCase(values);
       }}
     >
-      {validationError ? <p className="error">{validationError}</p> : null}
-      {isAttachmentStep ? (
-        <AttachmentStep
-          attachments={values.attachments || []}
-          caseNumber={caseNumber}
-          draftToken={draftToken}
-          values={values}
-          pending={pending}
-          onEnsureDraft={onEnsureDraft}
-          onUploadAttachments={onUploadAttachments}
-          onDeleteAttachment={onDeleteAttachment}
-          onAttachmentsChange={(attachments) =>
-            setValues((currentValues) => ({
-              ...currentValues,
-              attachments
-            }))
-          }
-        />
-      ) : (
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-          <div className="mb-6 border-b border-border pb-4">
-            <p className="text-sm font-medium text-muted-foreground">
-              Step {activeStep + 1} of {sections.length + 1}
-            </p>
-
-            <h3 className="mt-1 text-lg font-semibold text-foreground">{activeSection.label}</h3>
-
-            {activeSection.repeatable ? (
-              <p className="mt-1 text-sm text-muted-foreground">This section can contain multiple records.</p>
-            ) : null}
-          </div>
-
-          {activeSection.repeatable ? (
-          <div className="flex flex-col gap-4">
-            {repeatableEntries.map((_entry, entryIndex) => (
-              <section className="rounded-xl border border-border bg-background/60 p-4" key={`${activeSection.id}-${entryIndex}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-                  <button
-                    aria-controls={`${activeSection.id}-${entryIndex}-body`}
-                    aria-expanded={openEntries.includes(entryIndex)}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-muted"
-                    onClick={() => handleToggleEntry(activeSection, entryIndex)}
-                    type="button"
+      {validationError ? (
+        <p className="lg:col-span-2 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground">
+          {validationError}
+        </p>
+      ) : null}
+      <aside className="hidden lg:block">
+        <section className="sticky top-0 rounded-2xl border border-border bg-card p-3 shadow-sm">
+          <div className="max-h-[calc(100vh-14rem)] space-y-1 overflow-y-auto pr-1">
+            {steps.map((step, index) => {
+              const isActive = index === activeStep;
+              return (
+                <button
+                  key={step.id}
+                  className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left text-sm transition hover:bg-muted ${isActive ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-ring hover:bg-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                  onClick={() => setActiveStep(index)}
+                  type="button"
+                >
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${isActive ? 'bg-primary-foreground text-primary' : 'border border-border bg-background text-muted-foreground'}`}
                   >
-                    <span aria-hidden="true">
-                      {openEntries.includes(entryIndex) ? 'v' : '>'}
-                    </span>
-                    <span>{activeSection.label} {entryIndex + 1}</span>
-                  </button>
-                  <button
-                    className="h-9 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={pending || repeatableEntries.length <= 1}
-                    onClick={() => handleRemoveEntry(activeSection, entryIndex)}
-                    type="button"
-                  >
-                    Remove
-                  </button>
-                </div>
-
-                {openEntries.includes(entryIndex) ? (
-                  <div className="grid grid-cols-1 gap-x-6 gap-y-5 pt-4 md:grid-cols-2 xl:grid-cols-3" id={`${activeSection.id}-${entryIndex}-body`}>
-                    {activeSection.fields.map((field) => (
-                      <FieldRenderer
-                        key={`${field.path}-${entryIndex}`}
-                        field={{
-                          ...field,
-                          path: withArrayIndex(field.path, entryIndex)
-                        }}
-                        values={values}
-                        onChange={handleFieldChange}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-              </section>
-            ))}
-
-            <button
-              className="h-10 w-fit rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted"
-              onClick={() => handleAddEntry(activeSection)}
-              type="button"
-            >
-              + Add another {activeSection.label}
-            </button>
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-medium">{step.label}</span>
+                    {step.description ? (
+                      <span className="mt-0.5 block text-xs opacity-80">{step.description}</span>
+                    ) : null}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          ) : activeSection.parentSection ? (
-          <div className="flex flex-col gap-4">
-            {parentEntries.map((_entry, entryIndex) => (
-              <section className="rounded-xl border border-border bg-background/60 p-4" key={`${activeSection.id}-${entryIndex}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-                  <button
-                    aria-controls={`${activeSection.id}-${entryIndex}-body`}
-                    aria-expanded={openEntries.includes(entryIndex)}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-muted"
-                    onClick={() => handleToggleEntry(activeSection, entryIndex)}
-                    type="button"
-                  >
-                    <span aria-hidden="true">
-                      {openEntries.includes(entryIndex) ? 'v' : '>'}
-                    </span>
-                    <span>{activeSection.label} {entryIndex + 1}</span>
-                  </button>
-                </div>
-
-                {openEntries.includes(entryIndex) ? (
-                  <div className="grid grid-cols-1 gap-x-6 gap-y-5 pt-4 md:grid-cols-2 xl:grid-cols-3" id={`${activeSection.id}-${entryIndex}-body`}>
-                    {activeSection.fields.map((field) => (
-                      <FieldRenderer
-                        key={`${field.path}-${entryIndex}`}
-                        field={{
-                          ...field,
-                          path: withArrayIndex(field.path, entryIndex)
-                        }}
-                        values={values}
-                        onChange={handleFieldChange}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-              </section>
-            ))}
-          </div>
-          ) : (
-          <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
-            {activeSection.fields.map((field) => (
-              <FieldRenderer
-                key={field.path}
-                field={field}
-                values={values}
-                onChange={handleFieldChange}
-              />
-            ))}
-          </div>
-          )}
         </section>
-      )}
+      </aside>
 
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-              type="button"
-              onClick={goBack}
-              disabled={pending || isFirstStep}
-            >
-              {BUTTON_LABELS.back}
-            </button>
-
-            <button
-              className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-              type="button"
-              onClick={() => onSaveDraft(values)}
-              disabled={pending || caseStatus === submittedStatus}
-            >
-              {BUTTON_LABELS.saveDraft}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 sm:justify-end">
-            {!isAttachmentStep ? (
-              <button
-                className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-                type="button"
-                onClick={goNext}
-                disabled={pending}
-              >
-                {isLastDataStep ? BUTTON_LABELS.addAttachments : BUTTON_LABELS.next}
-              </button>
-            ) : null}
-
-            {canSubmitFromCurrentStep ? (
-              <button
-                className="h-10 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-                type="submit"
-                disabled={pending || caseStatus === submittedStatus}
-              >
-                {BUTTON_LABELS.submitCase}
-              </button>
-            ) : null}
+      <div className="flex min-w-0 flex-col">
+        <div className="lg:hidden">
+          <div className="mb-4 overflow-x-auto">
+            <div className="flex gap-2 pb-2">
+              {steps.map((step, index) => {
+                const isActive = index === activeStep;
+                return (
+                  <button
+                    key={`${step.id}-mobile`}
+                    className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition ${isActive ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                    onClick={() => setActiveStep(index)}
+                    type="button"
+                  >
+                    {index + 1}. {step.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </section>
+
+        <div>
+          {isAttachmentStep ? (
+            <AttachmentStep
+              attachments={values.attachments || []}
+              caseNumber={caseNumber}
+              draftToken={draftToken}
+              values={values}
+              pending={pending}
+              onEnsureDraft={onEnsureDraft}
+              onUploadAttachments={onUploadAttachments}
+              onDeleteAttachment={onDeleteAttachment}
+              onAttachmentsChange={(attachments) =>
+                setValues((currentValues) => ({
+                  ...currentValues,
+                  attachments
+                }))
+              }
+            />
+          ) : (
+            <section className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+              <div className="mb-6 border-b border-border pb-5">
+                <p className="text-sm font-medium text-muted-foreground">
+                  Step {activeStep + 1} of {steps.length}
+                </p>
+
+                <h3 className="mt-1 text-xl font-semibold tracking-tight text-foreground">{activeSection.label}</h3>
+
+                {activeSection.repeatable ? (
+                  <p className="mt-1 text-sm text-muted-foreground">This section can contain multiple records.</p>
+                ) : null}
+
+                <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              {activeSection.repeatable ? (
+                <div className="flex flex-col gap-4">
+                  {repeatableEntries.map((_entry, entryIndex) => (
+                    <section className="rounded-xl border border-border bg-background/60 p-4" key={`${activeSection.id}-${entryIndex}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                        <button
+                          aria-controls={`${activeSection.id}-${entryIndex}-body`}
+                          aria-expanded={openEntries.includes(entryIndex)}
+                          className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-muted"
+                          onClick={() => handleToggleEntry(activeSection, entryIndex)}
+                          type="button"
+                        >
+                          <span aria-hidden="true">
+                            {openEntries.includes(entryIndex) ? 'v' : '>'}
+                          </span>
+                          <span>{activeSection.label} {entryIndex + 1}</span>
+                        </button>
+                        <button
+                          className="h-9 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={pending || repeatableEntries.length <= 1}
+                          onClick={() => handleRemoveEntry(activeSection, entryIndex)}
+                          type="button"
+                        >
+                          Remove
+                        </button>
+                      </div>
+
+                      {openEntries.includes(entryIndex) ? (
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-5 pt-4 md:grid-cols-2 xl:grid-cols-3" id={`${activeSection.id}-${entryIndex}-body`}>
+                          {activeSection.fields.map((field) => (
+                            <FieldRenderer
+                              key={`${field.path}-${entryIndex}`}
+                              field={{
+                                ...field,
+                                path: withArrayIndex(field.path, entryIndex)
+                              }}
+                              values={values}
+                              onChange={handleFieldChange}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                    </section>
+                  ))}
+
+                  <button
+                    className="h-10 w-fit rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted"
+                    onClick={() => handleAddEntry(activeSection)}
+                    type="button"
+                  >
+                    + Add another {activeSection.label}
+                  </button>
+                </div>
+              ) : activeSection.parentSection ? (
+                <div className="flex flex-col gap-4">
+                  {parentEntries.map((_entry, entryIndex) => (
+                    <section className="rounded-xl border border-border bg-background/60 p-4" key={`${activeSection.id}-${entryIndex}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                        <button
+                          aria-controls={`${activeSection.id}-${entryIndex}-body`}
+                          aria-expanded={openEntries.includes(entryIndex)}
+                          className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-muted"
+                          onClick={() => handleToggleEntry(activeSection, entryIndex)}
+                          type="button"
+                        >
+                          <span aria-hidden="true">
+                            {openEntries.includes(entryIndex) ? 'v' : '>'}
+                          </span>
+                          <span>{activeSection.label} {entryIndex + 1}</span>
+                        </button>
+                      </div>
+
+                      {openEntries.includes(entryIndex) ? (
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-5 pt-4 md:grid-cols-2 xl:grid-cols-3" id={`${activeSection.id}-${entryIndex}-body`}>
+                          {activeSection.fields.map((field) => (
+                            <FieldRenderer
+                              key={`${field.path}-${entryIndex}`}
+                              field={{
+                                ...field,
+                                path: withArrayIndex(field.path, entryIndex)
+                              }}
+                              values={values}
+                              onChange={handleFieldChange}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                    </section>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
+                  {activeSection.fields.map((field) => (
+                    <FieldRenderer
+                      key={field.path}
+                      field={field}
+                      values={values}
+                      onChange={handleFieldChange}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+
+        <section className="sticky bottom-0 z-10 mt-3 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground shadow-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                type="button"
+                onClick={goBack}
+                disabled={pending || isFirstStep}
+              >
+                {BUTTON_LABELS.back}
+              </button>
+
+              <button
+                className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground shadow-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                type="button"
+                onClick={() => onSaveDraft(values)}
+                disabled={pending || caseStatus === submittedStatus}
+              >
+                {BUTTON_LABELS.saveDraft}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+              {!isAttachmentStep ? (
+                <button
+                  className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground shadow-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                  type="button"
+                  onClick={goNext}
+                  disabled={pending}
+                >
+                  {isLastDataStep ? BUTTON_LABELS.addAttachments : BUTTON_LABELS.next}
+                </button>
+              ) : null}
+
+              {canSubmitFromCurrentStep ? (
+                <button
+                  className="h-10 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                  type="submit"
+                  disabled={pending || caseStatus === submittedStatus}
+                >
+                  {BUTTON_LABELS.submitCase}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </section>
+      </div>
     </form>
   );
 }
