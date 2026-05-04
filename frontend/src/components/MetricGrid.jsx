@@ -22,7 +22,7 @@ function MetricCard({ card }) {
   return <div className={className}>{content}</div>;
 }
 
-export default function MetricGrid({ cards = [], columnsClass = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6' }) {
+export default function MetricGrid({ cards = [], columnsClass = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 text-center' }) {
   return (
     <div className={`grid gap-4 ${columnsClass}`}>
       {cards.map((card) => (

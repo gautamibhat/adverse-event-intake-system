@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Edit3, KeyRound, ShieldCheck, UserMinus, UserPlus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { createUser, listUsers, updateUser } from '../api/adminApi.js';
@@ -71,6 +72,26 @@ function filtersAreEqual(first, second) {
     first.status === second.status;
 }
 
+function ActionIconButton({ children, className = '', label, ...props }) {
+  return (
+    <button
+      aria-label={props['aria-label'] || label}
+      className={[
+        'group relative inline-flex h-9 w-9 items-center justify-center p-0',
+        className
+      ].join(' ')}
+      title={label}
+      type="button"
+      {...props}
+    >
+      {children}
+      <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-foreground opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100">
+        {label}
+      </span>
+    </button>
+  );
+}
+
 export default function AdminUsersPage() {
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
@@ -83,6 +104,8 @@ export default function AdminUsersPage() {
   const [resetTarget, setResetTarget] = useState(null);
   const [resetForm, setResetForm] = useState(INITIAL_RESET_FORM);
   const [confirmAction, setConfirmAction] = useState(null);
+  const [editingUserId, setEditingUserId] = useState('');
+  const [editForm, setEditForm] = useState({ name: '', role: '' });
   const {
     data: users = [],
     error: usersError,
@@ -186,6 +209,46 @@ export default function AdminUsersPage() {
     }
   }
 
+  function startEditingUser(user) {
+    setEditingUserId(user.id);
+    setEditForm({ name: user.name || '', role: user.role || 'reviewer' });
+    setLocalError('');
+    setNotice('');
+  }
+
+  function cancelEditingUser() {
+    setEditingUserId('');
+    setEditForm({ name: '', role: '' });
+  }
+
+  function updateEditField(event) {
+    const { name, value } = event.target;
+    setEditForm((current) => ({ ...current, [name]: value }));
+  }
+
+  async function saveEditingUser(user) {
+    const payload = {};
+
+    if (editForm.name !== user.name) {
+      payload.name = editForm.name;
+    }
+
+    if (editForm.role !== user.role) {
+      payload.role = editForm.role;
+    }
+
+    if (!Object.keys(payload).length) {
+      cancelEditingUser();
+      return;
+    }
+
+    const saved = await handleUpdateUser(user.id, payload);
+
+    if (saved) {
+      cancelEditingUser();
+    }
+  }
+
   function openResetPassword(user) {
     setResetTarget(user);
     setResetForm(INITIAL_RESET_FORM);
@@ -263,13 +326,13 @@ export default function AdminUsersPage() {
 
   return (
     <div className="stack admin-page-fill">
-      <section className="card stack">
+      <section className="card stack shrink-0">
         <h2>{ADMIN_PAGE_TEXT.users.createTitle}</h2>
 
         {error ? <p className="error">{error}</p> : null}
         {notice ? <p className="success">{notice}</p> : null}
 
-        <form className="admin-form" onSubmit={handleCreateUser}>
+        <form className="grid grid-cols-1 items-end gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]" onSubmit={handleCreateUser}>
           <label className="field">
             {COMMON_LABELS.name}
             <input name="name" onChange={updateField} required value={form.name} />
@@ -307,15 +370,21 @@ export default function AdminUsersPage() {
             />
           </label>
 
-          <div className="actions">
-            <button disabled={pending} type="submit">
+          <div className="flex items-end">
+            <button
+              className="inline-flex h-10 items-center gap-2 whitespace-nowrap border border-primary bg-primary px-4 text-primary-foreground hover:bg-primary/90"
+              disabled={pending}
+              title={BUTTON_LABELS.createUser}
+              type="submit"
+            >
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
               {pending ? 'Saving...' : BUTTON_LABELS.createUser}
             </button>
           </div>
         </form>
       </section>
 
-      <section className="card stack table-card">
+      <section className="card stack table-card min-h-0 flex-1">
         <div className="section-heading">
           <h2>{ADMIN_PAGE_TEXT.users.managementTitle}</h2>
           <span className="status-pill">{filteredUsers.length} users</span>
@@ -349,8 +418,17 @@ export default function AdminUsersPage() {
           </label>
         </div>
 
-        <div className="table-wrap scroll-table">
+        <div className="table-wrap scroll-table min-h-0 flex-1">
           <table>
+            <colgroup>
+              <col className="w-[14%]" />
+              <col className="w-[18%]" />
+              <col className="w-[10%]" />
+              <col className="w-[9%]" />
+              <col className="w-[12%]" />
+              <col className="w-[14%]" />
+              <col className="w-[23%]" />
+            </colgroup>
             <thead>
               <tr>
                 <th>{ADMIN_USER_TABLE_COLUMNS.name}</th>
@@ -366,42 +444,83 @@ export default function AdminUsersPage() {
               {pagedUsers.map((user) => (
                 <tr key={user.id}>
                   <td>
-                    <input
-                      aria-label="User name"
-                      onBlur={(event) =>
-                        event.target.value !== user.name
-                          ? handleUpdateUser(user.id, { name: event.target.value })
-                          : null
-                      }
-                      defaultValue={user.name}
-                    />
+                    {editingUserId === user.id ? (
+                      <input
+                        aria-label="User name"
+                        className="w-full min-w-0"
+                        name="name"
+                        onChange={updateEditField}
+                        value={editForm.name}
+                      />
+                    ) : (
+                      <span className="block truncate text-sm" title={user.name}>
+                        {user.name}
+                      </span>
+                    )}
                   </td>
-                  <td>{user.email}</td>
                   <td>
-                    <select
-                      aria-label="User role"
-                      onChange={(event) =>
-                        openConfirmAction({
-                          user,
-                          payload: { role: event.target.value },
-                          title: 'Change role',
-                          message: `Change ${user.email} to ${event.target.value}?`,
-                          successMessage: 'User role updated.'
-                        })
-                      }
-                      value={user.role}
-                    >
-                      <option value="reviewer">Reviewer</option>
-                      <option value="admin">Admin</option>
-                    </select>
+                    <span className="block break-all text-sm" title={user.email}>
+                      {user.email}
+                    </span>
+                  </td>
+                  <td>
+                    {editingUserId === user.id ? (
+                      <select
+                        aria-label="User role"
+                        className="w-full min-w-0"
+                        name="role"
+                        onChange={updateEditField}
+                        value={editForm.role}
+                      >
+                        <option value="reviewer">Reviewer</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    ) : (
+                      <span className="capitalize">{user.role}</span>
+                    )}
                   </td>
                   <td>{user.active ? 'Active' : 'Inactive'}</td>
                   <td>{user.mustChangePassword ? 'Change required' : 'Set'}</td>
                   <td>{formatDate(user.createdAt)}</td>
                   <td>
-                    <div className="row-actions">
-                      <button
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {editingUserId === user.id ? (
+                        <>
+                          <ActionIconButton
+                            aria-label="Save user changes"
+                            className="border border-primary bg-primary text-primary-foreground hover:bg-primary/90"
+                            disabled={pending}
+                            label="Save changes"
+                            onClick={() => saveEditingUser(user)}
+                          >
+                            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                          </ActionIconButton>
+                          <ActionIconButton
+                            aria-label="Cancel editing user"
+                            className="border border-border text-foreground hover:bg-muted"
+                            disabled={pending}
+                            label="Cancel"
+                            onClick={cancelEditingUser}
+                          >
+                            <X className="h-4 w-4" aria-hidden="true" />
+                          </ActionIconButton>
+                        </>
+                      ) : (
+                        <ActionIconButton
+                          aria-label={`Edit ${user.email}`}
+                          className="border border-primary/40 text-primary hover:bg-primary/10"
+                          disabled={pending}
+                          label="Edit"
+                          onClick={() => startEditingUser(user)}
+                        >
+                          <Edit3 className="h-4 w-4" aria-hidden="true" />
+                        </ActionIconButton>
+                      )}
+                      <ActionIconButton
+                        aria-label={user.active ? `Deactivate ${user.email}` : `Reactivate ${user.email}`}
+                        className="border border-primary/40 text-primary hover:bg-primary/10"
                         disabled={pending}
+                        label={user.active ? 'Deactivate' : 'Reactivate'}
                         onClick={() =>
                           openConfirmAction({
                             user,
@@ -413,15 +532,27 @@ export default function AdminUsersPage() {
                             successMessage: user.active ? 'User deactivated.' : 'User reactivated.'
                           })
                         }
-                        type="button"
                       >
-                        {user.active ? 'Deactivate' : 'Reactivate'}
-                      </button>
-                      <button disabled={pending} onClick={() => openResetPassword(user)} type="button">
-                        {BUTTON_LABELS.resetPassword}
-                      </button>
-                      <button
+                        {user.active ? (
+                          <UserMinus className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <UserPlus className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </ActionIconButton>
+                      <ActionIconButton
+                        aria-label={`Reset password for ${user.email}`}
+                        className="border border-primary/40 text-primary hover:bg-primary/10"
+                        disabled={pending}
+                        label={BUTTON_LABELS.resetPassword}
+                        onClick={() => openResetPassword(user)}
+                      >
+                        <KeyRound className="h-4 w-4" aria-hidden="true" />
+                      </ActionIconButton>
+                      <ActionIconButton
+                        aria-label={`Force password change for ${user.email}`}
+                        className="border border-primary/40 text-primary hover:bg-primary/10"
                         disabled={pending || user.mustChangePassword}
+                        label="Force password change"
                         onClick={() =>
                           openConfirmAction({
                             user,
@@ -431,10 +562,9 @@ export default function AdminUsersPage() {
                             successMessage: 'Password change requirement set.'
                           })
                         }
-                        type="button"
                       >
-                        Force change
-                      </button>
+                        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                      </ActionIconButton>
                     </div>
                   </td>
                 </tr>

@@ -8,7 +8,7 @@ export const REVIEWER_PAGE_TEXT = {
     title: 'Reviewer case queue',
     description: 'Review submitted adverse event cases and request follow-up.',
     assignedTitle: 'My assigned cases',
-    assignedDescription: 'Cases currently assigned to your reviewer account.'
+    // assignedDescription: 'Cases currently assigned to your reviewer account.'
   },
   followUps: {
     title: 'Follow-up requests',

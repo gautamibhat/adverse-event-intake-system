@@ -121,10 +121,16 @@
     @apply flex flex-col gap-6;
   }
 
-  .admin-page-fill,
-  .reviewer-detail-page,
-  .settings-page {
+  .admin-page-fill {
     @apply h-full min-h-0 overflow-hidden;
+  }
+
+  .settings-page {
+    @apply h-full min-h-0 overflow-auto pr-1;
+  }
+
+  .reviewer-detail-page {
+    @apply h-full min-h-0 overflow-auto pr-1;
   }
 
   .card {
@@ -136,7 +142,7 @@
   }
 
   .section-heading {
-    @apply flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between;
+    @apply flex flex-col gap-4 border-b border-border p-5 sm:flex-row sm:items-start sm:justify-between;
   }
 
   .section-heading h2,
@@ -163,6 +169,30 @@
 
   .quick-filter-row button.active {
     @apply border-primary bg-primary text-primary-foreground;
+  }
+
+  .metric-grid {
+    @apply grid shrink-0 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6;
+  }
+
+  .metric-card {
+    @apply flex min-h-28 min-w-0 flex-col justify-center gap-1 p-5 hover:border-primary/40 hover:shadow-md;
+  }
+
+  .metric-card span {
+    @apply text-sm text-muted-foreground;
+  }
+
+  .metric-card strong {
+    @apply text-3xl font-semibold tracking-tight text-foreground;
+  }
+
+  .metric-card small {
+    @apply text-sm text-muted-foreground;
+  }
+
+  .metric-link {
+    @apply text-card-foreground hover:no-underline;
   }
 
   .field {
@@ -203,7 +233,7 @@
   }
 
   .table-wrap table {
-    @apply min-w-[48rem] border-separate border-spacing-0;
+    @apply min-w-[48rem] table-fixed border-separate border-spacing-0;
   }
 
   .table-wrap thead {
@@ -211,11 +241,11 @@
   }
 
   .table-wrap th {
-    @apply whitespace-nowrap px-5 py-4 font-semibold text-muted-foreground;
+    @apply whitespace-nowrap px-5 py-4 text-center font-semibold text-muted-foreground;
   }
 
   .table-wrap td {
-    @apply whitespace-nowrap border-b border-border px-5 py-4 align-middle text-sm text-foreground;
+    @apply break-words border-b border-border px-5 py-4 text-center align-middle text-sm text-foreground;
   }
 
   .table-wrap tbody tr {

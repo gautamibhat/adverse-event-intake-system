@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { Bell, ChevronDown } from 'lucide-react';
+import { Bell, ChevronDown, CircleHelp, ShieldPlus, UserRound } from 'lucide-react';
 import ThemeToggle from './ThemeToggle.jsx';
 
 export default function TopBar({ title }) {
@@ -17,9 +17,18 @@ export default function TopBar({ title }) {
 
   return (
     <header className={`fixed top-0 z-50 border-b border-border bg-card/95 text-card-foreground backdrop-blur ${authenticated ? 'left-64 w-[calc(100%-16rem)]' : 'left-0 w-full'}`}>
-      <nav className="flex h-16 w-full items-center justify-between px-4 sm:px-6">
+      <nav className={`flex w-full items-center justify-between ${authenticated ? 'h-16 px-4 sm:px-6' : 'h-[5.5rem] px-6 sm:px-10 lg:px-14'}`}>
         <div className="flex items-center gap-4">
-          {title ? <h1 className="text-sm font-semibold text-muted-foreground">{title}</h1> : null}
+          {authenticated ? (
+            title ? <h1 className="text-sm font-semibold text-muted-foreground">{title}</h1> : null
+          ) : (
+            <NavLink className="flex items-center gap-3 text-foreground hover:no-underline" to="/">
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+                <ShieldPlus className="h-8 w-8" aria-hidden="true" />
+              </span>
+              <span className="text-[1.75rem] font-semibold tracking-tight">AE Assist</span>
+            </NavLink>
+          )}
         </div>
 
         <div className="flex items-center gap-4">
@@ -35,7 +44,7 @@ export default function TopBar({ title }) {
 
               : null}
 
-            <ThemeToggle />
+            <ThemeToggle showLabel={!authenticated} />
 
             {authenticated ?
               <button
@@ -56,6 +65,26 @@ export default function TopBar({ title }) {
                 <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               </button>
               : null}
+
+            {!authenticated ? (
+              <>
+                <span className="hidden h-8 w-px bg-border sm:block" />
+                <a
+                  aria-label="Help"
+                  className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card text-foreground transition hover:bg-muted hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  href="mailto:support@example.com"
+                >
+                  <CircleHelp className="h-6 w-6" aria-hidden="true" />
+                </a>
+                <NavLink
+                  aria-label="Sign in"
+                  className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card text-foreground transition hover:bg-muted hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  to="/login"
+                >
+                  <UserRound className="h-6 w-6" aria-hidden="true" />
+                </NavLink>
+              </>
+            ) : null}
 
             {menuOpen ? (
               <div className="absolute right-0 top-full mt-2 min-w-48 rounded-xl border border-border bg-card p-2 text-card-foreground shadow-lg" role="menu">

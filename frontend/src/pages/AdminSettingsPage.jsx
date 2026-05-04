@@ -58,9 +58,9 @@ function statusLabel(configured) {
   return configured ? 'Configured' : 'Needs attention';
 }
 
-function ToggleField({ checked, disabled = false, label, name, onChange }) {
+function ToggleField({ checked, className = '', disabled = false, label, name, onChange }) {
   return (
-    <label className="checkbox-field">
+    <label className={['checkbox-field min-h-10 rounded-lg border border-border bg-background px-3 py-2', className].filter(Boolean).join(' ')}>
       <input
         checked={checked}
         disabled={disabled}
@@ -191,12 +191,12 @@ export default function AdminSettingsPage() {
   const draftExpiryConfigured = Boolean(form.draft.expiryDays);
 
   return (
-    <form className="stack settings-page" onSubmit={handleSave}>
-      <section className="card stack">
-        <div className="section-heading">
+    <form className="flex h-full min-h-0 flex-col gap-4 overflow-auto pr-1" onSubmit={handleSave}>
+      <section className="card flex shrink-0 flex-col gap-3 p-4">
+        <div className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2>{ADMIN_PAGE_TEXT.settings.title}</h2>
-            <p className="helper">
+            <h2 className="text-xl font-semibold tracking-tight">{ADMIN_PAGE_TEXT.settings.title}</h2>
+            <p className="helper mt-1">
               {ADMIN_PAGE_TEXT.settings.description}
             </p>
           </div>
@@ -221,16 +221,16 @@ export default function AdminSettingsPage() {
         {notice ? <p className="success">{notice}</p> : null}
       </section>
 
-      <section className="card stack settings-card">
-        <div className="section-heading">
+      <section className="card flex shrink-0 flex-col gap-4 p-4">
+        <div className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h3>Security & Session</h3>
-            <p className="helper">Controls how long internal admin and reviewer sessions remain active.</p>
+            <h3 className="text-lg font-semibold tracking-tight">Security & Session</h3>
+            <p className="helper mt-1">Controls how long internal admin and reviewer sessions remain active.</p>
           </div>
           <span className="status-pill">Configured</span>
         </div>
 
-        <div className="settings-grid">
+        <div className="grid items-end gap-3 md:grid-cols-3">
           <label className="field">
             Session timeout
             <input
@@ -256,6 +256,7 @@ export default function AdminSettingsPage() {
             <span className="helper">Days before the user must sign in again.</span>
           </label>
           <ToggleField
+            className="mb-6"
             checked={form.session.autoSignOutEnabled}
             disabled={!editing}
             label="Auto sign-out enabled"
@@ -265,16 +266,16 @@ export default function AdminSettingsPage() {
         </div>
       </section>
 
-      <section className="card stack settings-card">
-        <div className="section-heading">
+      <section className="card flex shrink-0 flex-col gap-4 p-4">
+        <div className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h3>Password Policy</h3>
-            <p className="helper">Rules used when admins create users or reset temporary passwords.</p>
+            <h3 className="text-lg font-semibold tracking-tight">Password Policy</h3>
+            <p className="helper mt-1">Rules used when admins create users or reset temporary passwords.</p>
           </div>
           <span className="status-pill">Configured</span>
         </div>
 
-        <div className="settings-grid">
+        <div className="grid items-end gap-3 md:grid-cols-3">
           <label className="field">
             Minimum password length
             <input
@@ -324,18 +325,18 @@ export default function AdminSettingsPage() {
         </div>
       </section>
 
-      <section className="card stack settings-card">
-        <div className="section-heading">
+      <section className="card flex shrink-0 flex-col gap-4 p-4">
+        <div className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h3>Draft Settings</h3>
-            <p className="helper">Controls for guest report drafts and submitted report editing.</p>
+            <h3 className="text-lg font-semibold tracking-tight">Draft Settings</h3>
+            <p className="helper mt-1">Controls for guest report drafts and submitted report editing.</p>
           </div>
           <span className={`status-pill ${draftExpiryConfigured ? '' : 'warning'}`}>
             {statusLabel(draftExpiryConfigured)}
           </span>
         </div>
 
-        <div className="settings-grid">
+        <div className="grid items-end gap-3 md:grid-cols-3">
           <label className="field">
             Draft expiry
             <input
@@ -356,12 +357,12 @@ export default function AdminSettingsPage() {
             name="draftTokenRequired"
             onChange={() => {}}
           />
-          <div className="setting-row">
+          <div className="rounded-lg border border-border bg-background px-3 py-2">
             <div>
               <strong>Submitted cases editable by guest</strong>
               <p className="helper">Submitted cases cannot be edited through the guest draft flow.</p>
             </div>
-            <div className="setting-value">
+            <div className="mt-2 flex items-center gap-2">
               <span className="status-pill">Configured</span>
               <span>No</span>
             </div>

@@ -24,7 +24,7 @@ export async function getDashboardStats() {
     Case.countDocuments({ caseSubmitted: false }),
     Case.countDocuments({ caseSubmitted: true }),
     Case.countDocuments({ assignedReviewer: { $ne: null } }),
-    listAuditLogs({ limit: 8 })
+    listAuditLogs({ limit: 10, sort: '-createdAt' })
   ]);
 
   return {

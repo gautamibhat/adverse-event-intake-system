@@ -18,9 +18,9 @@ const iconMap = {
 
 export default function Sidebar({ navigation = [] }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-border bg-sidebar text-sidebar-text">
+    <aside className="fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-blue-950/40 bg-gradient-to-b from-slate-950 via-blue-950 to-slate-900 text-white shadow-xl">
       <div className="flex h-20 shrink-0 items-center gap-3 px-6 text-xl font-semibold">
-        <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 text-primary">
+        <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-white">
           <ShieldPlus className="h-6 w-6" aria-hidden="true" />
         </span>
         <span>AE Assist</span>
@@ -37,7 +37,7 @@ export default function Sidebar({ navigation = [] }) {
                 'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition',
                 isActive
                   ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-sidebar-text/80 hover:bg-muted hover:text-sidebar-text',
+                  : 'text-white/75 hover:bg-white/10 hover:text-white',
               ].join(' ')}
                 >
                   <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />

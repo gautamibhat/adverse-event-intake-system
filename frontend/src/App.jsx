@@ -22,6 +22,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import UnauthorizedPage from './pages/UnauthorizedPage.jsx';
 import ProtectedRoute from './auth/ProtectedRoute.jsx';
 import TopBar from './components/TopBar.jsx';
+import Footer from './components/Footer.jsx';
 
 const PERMISSIONS = {
   CASE_REVIEW: 'case:review',
@@ -66,6 +67,7 @@ export default function App() {
           </Route>
         </Routes>
       </div>
+      <Footer />
     </div>
   );
 }

@@ -51,7 +51,7 @@ export const BUTTON_LABELS = {
   unassign: 'Unassign',
   view: 'View',
   viewAll: 'View all',
-  viewJson: 'View JSON'
+  // viewJson: 'View JSON'
 };
 
 export const LOADING_TEXT = {

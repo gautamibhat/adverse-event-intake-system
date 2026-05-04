@@ -19,7 +19,7 @@ export default function DataTable({
                         {columns.map((column) => (
                             <th
                                 key={column.key}
-                                className="whitespace-nowrap px-5 py-4 font-semibold"
+                                className="whitespace-nowrap px-5 py-4 text-center font-semibold"
                             >
                                 {column.header}
                             </th>
@@ -36,7 +36,7 @@ export default function DataTable({
                             {columns.map((column) => (
                                 <td
                                     key={column.key}
-                                    className="whitespace-nowrap px-5 py-4 align-middle"
+                                    className="break-words px-5 py-4 text-center align-middle"
                                 >
                                     {column.render
                                         ? column.render(row, index)

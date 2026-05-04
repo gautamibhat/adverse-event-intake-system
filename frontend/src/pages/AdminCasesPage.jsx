@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { assignCase, getCaseDetails, listCases, listReviewers } from '../api/adminApi.js';
@@ -191,6 +192,10 @@ export default function AdminCasesPage() {
     setSelectedCaseNumber(caseNumber);
   }
 
+  function closeSelectedCase() {
+    setSelectedCaseNumber('');
+  }
+
   function handleAssign(caseNumber, reviewerId) {
     if (!reviewerId) {
       return;
@@ -324,7 +329,18 @@ export default function AdminCasesPage() {
         <section className="card stack">
           <div className="section-heading">
             <h2>{selectedCase.casenumber}</h2>
-            <span className="status-pill">{selectedCase.status}</span>
+            <div className="flex items-center gap-3">
+              <span className="status-pill">{selectedCase.status}</span>
+              <button
+                aria-label="Close case details"
+                className="inline-flex h-9 w-9 items-center justify-center border border-border p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={closeSelectedCase}
+                title="Close details"
+                type="button"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
           <dl className="detail-grid">
             <div>
