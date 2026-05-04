@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import { getDashboard } from '../api/adminApi.js';
 import { ADMIN_PAGE_TEXT } from '../constants/pageText.js';
 import { AUDIT_LOG_TABLE_COLUMNS } from '../constants/tableColumns.js';

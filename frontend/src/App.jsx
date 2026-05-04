@@ -36,7 +36,6 @@ export default function App() {
       <div className="h-screen overflow-hidden">
         <Routes>
           <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<LoginPage />} />
           <Route path="/unauthorized" element={<UnauthorizedPage />} />
           <Route element={<ProtectedRoute allowPasswordChangeRequired />}>
             <Route path="/change-password" element={<ChangePasswordPage />} />
