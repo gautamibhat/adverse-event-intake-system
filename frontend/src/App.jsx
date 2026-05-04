@@ -19,6 +19,7 @@ import AdminUsersPage from './pages/AdminUsersPage.jsx';
 import ChangePasswordPage from './pages/ChangePasswordPage.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import NotFoundPage from './pages/NotFoundPage.jsx';
 import UnauthorizedPage from './pages/UnauthorizedPage.jsx';
 import ProtectedRoute from './auth/ProtectedRoute.jsx';
 import TopBar from './components/TopBar.jsx';
@@ -64,6 +65,7 @@ export default function App() {
               <Route path="settings" element={<AdminSettingsPage />} />
             </Route>
           </Route>
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </div>
       <Footer />
