@@ -344,8 +344,8 @@ export default function ConsumerWizardPage() {
       setNewDraftToken('');
       setStatus(
         submitted.status ||
-          formConfig?.enums?.CASE_STATUS_MAP?.SUBMITTED ||
-          'Submitted'
+        formConfig?.enums?.CASE_STATUS_MAP?.SUBMITTED ||
+        'Submitted'
       );
     } catch (err) {
       setLocalError(err.response?.data?.message || 'Failed to submit case.');
@@ -353,141 +353,165 @@ export default function ConsumerWizardPage() {
   }
 
   return (
-    <div className="consumer-intake stack h-full min-h-0 overflow-y-auto">
-      <section className="card flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2>Adverse event report</h2>
-          <p className="helper">
-            {FORM_HELPER_TEXT.draftCreatedOnSave}
-          </p>
-        </div>
-        <button
-          className="h-10 border border-primary/40 px-4 text-sm text-primary hover:bg-primary/10"
-          onClick={() => {
-            setDraftModalOpen(true);
-            setLocalError('');
-          }}
-          type="button"
-        >
-          Continue saved draft
-        </button>
-      </section>
-
-      {draftModalOpen ? (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm">
-          <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-lg">
-            <form className="flex flex-col gap-4" onSubmit={handleRetrieveDraft}>
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-semibold tracking-tight">Continue saved draft</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Enter your case ID and draft token.
-                  </p>
-                </div>
-                <button
-                  className="h-9 border border-border px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-                  onClick={() => setDraftModalOpen(false)}
-                  type="button"
-                >
-                  Close
-                </button>
-              </div>
-            <label className="field">
-              {COMMON_LABELS.caseId}
-              <input
-                onChange={(event) =>
-                  setRetrievalForm((current) => ({
-                    ...current,
-                    caseId: event.target.value
-                  }))
-                }
-                required
-                value={retrievalForm.caseId}
-              />
-            </label>
-            <label className="field">
-              Draft token
-              <input
-                onChange={(event) =>
-                  setRetrievalForm((current) => ({
-                    ...current,
-                    draftToken: event.target.value
-                  }))
-                }
-                required
-                value={retrievalForm.draftToken}
-              />
-            </label>
+    <div className="min-h-0 w-full min-w-0 bg-muted/20 px-0 pb-16 pt-0">
+      <div className="mx-auto w-full max-w-7xl space-y-3">
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Adverse event report</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {FORM_HELPER_TEXT.draftCreatedOnSave}
+              </p>
+            </div>
             <button
-              className="inline-flex h-10 w-fit items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-              disabled={pending}
-              type="submit"
+              className="h-10 rounded-lg border border-border bg-background px-4 text-sm font-medium text-primary hover:bg-muted"
+              onClick={() => {
+                setDraftModalOpen(true);
+                setLocalError('');
+              }}
+              type="button"
             >
-              {pending ? 'Retrieving...' : 'Retrieve Draft'}
+              Continue saved draft
             </button>
-          </form>
-          </section>
-        </div>
-      ) : null}
+          </div>
+        </section>
 
-      {flowMode === 'form' ? (
-        <section className="card consumer-summary">
-          <div>
-            <h2>{heading}</h2>
-            <p className="helper">
-              {FORM_HELPER_TEXT.draftCreatedOnSave}
+        {draftModalOpen ? (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm">
+            <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-lg">
+              <form className="flex flex-col gap-4" onSubmit={handleRetrieveDraft}>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-xl font-semibold tracking-tight">Continue saved draft</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Enter your case ID and draft token.
+                    </p>
+                  </div>
+                  <button
+                    className="h-9 border border-border px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                    onClick={() => setDraftModalOpen(false)}
+                    type="button"
+                  >
+                    Close
+                  </button>
+                </div>
+                <label className="flex flex-col space-y-1.5">
+                  <span className="text-sm font-medium text-foreground">{COMMON_LABELS.caseId}</span>
+                  <input
+                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+                    onChange={(event) =>
+                      setRetrievalForm((current) => ({
+                        ...current,
+                        caseId: event.target.value
+                      }))
+                    }
+                    required
+                    value={retrievalForm.caseId}
+                  />
+                </label>
+                <label className="flex flex-col space-y-1.5">
+                  <span className="text-sm font-medium text-foreground">Draft token</span>
+                  <input
+                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+                    onChange={(event) =>
+                      setRetrievalForm((current) => ({
+                        ...current,
+                        draftToken: event.target.value
+                      }))
+                    }
+                    required
+                    value={retrievalForm.draftToken}
+                  />
+                </label>
+                <button
+                  className="inline-flex h-10 w-fit items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                  disabled={pending}
+                  type="submit"
+                >
+                  {pending ? 'Retrieving...' : 'Retrieve Draft'}
+                </button>
+              </form>
+            </section>
+          </div>
+        ) : null}
+
+        {flowMode === 'form' ? (
+          <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">{heading}</h2>
+            </div>
+
+            <p className="mt-2 inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+              {`${COMMON_LABELS.status}: `}
+              <strong className="font-medium text-muted-foreground">{caseStatusLabel}</strong>
             </p>
-          </div>
+          </section>
+        ) : null}
 
-          <p className="status-pill">
-            {COMMON_LABELS.status}: <strong>{caseStatusLabel}</strong>
-          </p>
-        </section>
-      ) : null}
-
-      {flowMode === 'form' && newDraftToken ? (
-        <section className="card token-notice stack">
-          <strong>Save this case ID and draft token.</strong>
-          <p>
-            You will need both to continue this draft later. For security reasons,
-            the draft token cannot be shown again.
-          </p>
-          <div className="token-grid">
-            <div>
-              <span className="helper">{COMMON_LABELS.caseId}</span>
-              <code>{caseNumber}</code>
-              <button type="button" onClick={() => copyText(caseNumber)}>{BUTTON_LABELS.copy}</button>
+        {flowMode === 'form' && newDraftToken ? (
+          <section className="space-y-2 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
+            <strong className="text-sm font-semibold text-foreground">Save this case ID and draft token.</strong>
+            <p className="text-sm text-muted-foreground">
+              You will need both to continue this draft later. For security reasons,
+              the draft token cannot be shown again.
+            </p>
+            <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+              <div className="rounded-lg border border-border bg-background p-3">
+                <span className="text-xs font-medium text-muted-foreground">{COMMON_LABELS.caseId}</span>
+                <div className="mt-1 flex items-center gap-2">
+                  <code className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap rounded bg-muted px-2 py-1 text-xs text-foreground">
+                    {caseNumber}
+                  </code>
+                  <button
+                    className="h-8 rounded-md border border-border bg-background px-3 text-xs text-primary hover:bg-muted"
+                    type="button"
+                    onClick={() => copyText(caseNumber)}
+                  >
+                    {BUTTON_LABELS.copy}
+                  </button>
+                </div>
+              </div>
+              <div className="rounded-lg border border-border bg-background p-3">
+                <span className="text-xs font-medium text-muted-foreground">Draft token</span>
+                <div className="mt-1 flex items-center gap-2">
+                  <code className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap rounded bg-muted px-2 py-1 text-xs text-foreground">
+                    {newDraftToken}
+                  </code>
+                  <button
+                    className="h-8 rounded-md border border-border bg-background px-3 text-xs text-primary hover:bg-muted"
+                    type="button"
+                    onClick={() => copyText(newDraftToken)}
+                  >
+                    {BUTTON_LABELS.copy}
+                  </button>
+                </div>
+              </div>
             </div>
-            <div>
-              <span className="helper">Draft token</span>
-              <code>{newDraftToken}</code>
-              <button type="button" onClick={() => copyText(newDraftToken)}>{BUTTON_LABELS.copy}</button>
-            </div>
-          </div>
-        </section>
-      ) : null}
+          </section>
+        ) : null}
 
-      {error ? <p className="error">{error}</p> : null}
+        {error ? <p className="error">{error}</p> : null}
 
-      {flowMode !== 'form' ? null : !formConfig || !initialValues ? (
-        <section className="card">
-          <p>{LOADING_TEXT.form}</p>
-        </section>
-      ) : (
-        <MultiStepIntakeForm
-          config={formConfig}
-          initialValues={initialValues}
-          pending={pending}
-          caseStatus={status}
-          caseNumber={caseNumber}
-          draftToken={draftToken}
-          onEnsureDraft={handleEnsureDraft}
-          onUploadAttachments={handleUploadAttachments}
-          onDeleteAttachment={handleDeleteAttachment}
-          onSaveDraft={handleSaveDraft}
-          onSubmitCase={handleSubmit}
-        />
-      )}
+        {flowMode !== 'form' ? null : !formConfig || !initialValues ? (
+          <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
+            <p className="text-sm text-muted-foreground">{LOADING_TEXT.form}</p>
+          </section>
+        ) : (
+          <MultiStepIntakeForm
+            config={formConfig}
+            initialValues={initialValues}
+            pending={pending}
+            caseStatus={status}
+            caseNumber={caseNumber}
+            draftToken={draftToken}
+            onEnsureDraft={handleEnsureDraft}
+            onUploadAttachments={handleUploadAttachments}
+            onDeleteAttachment={handleDeleteAttachment}
+            onSaveDraft={handleSaveDraft}
+            onSubmitCase={handleSubmit}
+          />
+        )}
+      </div>
     </div>
   );
 }

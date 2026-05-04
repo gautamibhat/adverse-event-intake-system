@@ -4,6 +4,33 @@ import { ATTACHMENT_TABLE_COLUMNS } from '../constants/tableColumns.js';
 import { BUTTON_LABELS, COMMON_LABELS, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
 import { formatFileSize } from '../utils/formatters.js';
 
+const FIELD_CONTROL_INPUT =
+  'h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60';
+
+const FIELD_CONTROL_TEXTAREA =
+  'min-h-24 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60';
+
+function isLongTextField(field) {
+  const path = field.path || '';
+  const name = field.name || '';
+  return (
+    path.includes('medicalcomment') ||
+    path.includes('patientmedicalhistorytext') ||
+    path.includes('narrativeincludeclinical') ||
+    path.includes('parentmedicalrelevanttext') ||
+    path.includes('primarysourcereaction') ||
+    name === 'patientmedicalhistorytext' ||
+    name === 'narrativeincludeclinical' ||
+    name === 'parentmedicalrelevanttext' ||
+    name === 'medicalcomment' ||
+    name === 'primarysourcereaction'
+  );
+}
+
+function fieldWrapperClass(field) {
+  return `flex flex-col space-y-1.5${isLongTextField(field) ? ' md:col-span-2 xl:col-span-3' : ''}`;
+}
+
 function parsePathSegment(rawPart) {
   const indexedMatch = rawPart.match(/^(.+)\[(\d+)\]$/);
 
@@ -225,10 +252,10 @@ function FieldRenderer({ field, values, onChange }) {
 
   if (field.component === 'dropdown') {
     return (
-      <label className="field">
-        <span>{field.label}</span>
+      <label className={fieldWrapperClass(field)}>
+        <span className="text-sm font-medium text-foreground">{field.label}</span>
 
-        <select value={value} onChange={handleChange}>
+        <select className={FIELD_CONTROL_INPUT} value={value} onChange={handleChange}>
           <option value="">{FORM_FALLBACK_LABELS.select}</option>
 
           {(field.options || []).map((option) => {
@@ -251,8 +278,10 @@ function FieldRenderer({ field, values, onChange }) {
 
   if (field.component === 'radio') {
     return (
-      <fieldset className="field">
-        <legend>{field.label}</legend>
+      <fieldset
+        className={`flex flex-col gap-3${isLongTextField(field) ? ' md:col-span-2 xl:col-span-3' : ''}`}
+      >
+        <legend className="text-sm font-medium text-foreground">{field.label}</legend>
 
         {(field.options || []).map((option) => {
           const optionValue =
@@ -262,8 +291,9 @@ function FieldRenderer({ field, values, onChange }) {
             typeof option === 'object' ? option.label : option;
 
           return (
-            <label key={String(optionValue)} className="radio-option">
+            <label key={String(optionValue)} className="flex items-center gap-2 text-sm text-foreground">
               <input
+                className="h-4 w-4 shrink-0 border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
                 type="radio"
                 name={field.path}
                 value={String(optionValue)}
@@ -280,10 +310,11 @@ function FieldRenderer({ field, values, onChange }) {
 
   if (field.component === 'date') {
     return (
-      <label className="field">
-        <span>{field.label}</span>
+      <label className={fieldWrapperClass(field)}>
+        <span className="text-sm font-medium text-foreground">{field.label}</span>
 
         <input
+          className={FIELD_CONTROL_INPUT}
           type="date"
           value={formatDateInputValue(value)}
           onChange={handleChange}
@@ -294,10 +325,11 @@ function FieldRenderer({ field, values, onChange }) {
 
   if (field.component === 'number') {
     return (
-      <label className="field">
-        <span>{field.label}</span>
+      <label className={fieldWrapperClass(field)}>
+        <span className="text-sm font-medium text-foreground">{field.label}</span>
 
         <input
+          className={FIELD_CONTROL_INPUT}
           type="number"
           value={value}
           onChange={handleChange}
@@ -306,11 +338,27 @@ function FieldRenderer({ field, values, onChange }) {
     );
   }
 
+  if (field.component === 'text' && isLongTextField(field)) {
+    return (
+      <label className={fieldWrapperClass(field)}>
+        <span className="text-sm font-medium text-foreground">{field.label}</span>
+
+        <textarea
+          className={FIELD_CONTROL_TEXTAREA}
+          rows={6}
+          value={value}
+          onChange={handleChange}
+        />
+      </label>
+    );
+  }
+
   return (
-    <label className="field">
-      <span>{field.label}</span>
+    <label className={fieldWrapperClass(field)}>
+      <span className="text-sm font-medium text-foreground">{field.label}</span>
 
       <input
+        className={FIELD_CONTROL_INPUT}
         type="text"
         value={value}
         onChange={handleChange}
@@ -394,21 +442,22 @@ function AttachmentStep({
   }
 
   return (
-    <section className="card stack">
-      <div className="step-header">
-        <p>Optional</p>
-        <h3>{FORM_STATIC_LABELS.supportingDocuments}</h3>
-        <p className="helper">{FORM_HELPER_TEXT.supportingDocuments}</p>
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+      <div className="mb-6 border-b border-border pb-4">
+        <p className="text-sm font-medium text-muted-foreground">Optional</p>
+        <h3 className="mt-1 text-lg font-semibold text-foreground">{FORM_STATIC_LABELS.supportingDocuments}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{FORM_HELPER_TEXT.supportingDocuments}</p>
       </div>
 
       {error ? <p className="error">{error}</p> : null}
       {status ? <p className="success">{status}</p> : null}
 
-      <div className="form-grid">
-        <label className="field">
-          {ATTACHMENT_TABLE_COLUMNS.file}
+      <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
+        <label className="flex flex-col space-y-1.5">
+          <span className="text-sm font-medium text-foreground">{ATTACHMENT_TABLE_COLUMNS.file}</span>
           <input
             accept=".pdf,.jpg,.jpeg,.png"
+            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground"
             disabled={pending || uploading}
             multiple
             onChange={(event) => setSelectedFiles([...event.target.files])}
@@ -416,9 +465,10 @@ function AttachmentStep({
           />
         </label>
 
-        <label className="field">
-          {COMMON_LABELS.category}
+        <label className="flex flex-col space-y-1.5">
+          <span className="text-sm font-medium text-foreground">{COMMON_LABELS.category}</span>
           <select
+            className={FIELD_CONTROL_INPUT}
             disabled={pending || uploading}
             onChange={(event) => setMetadata((current) => ({ ...current, category: event.target.value }))}
             value={metadata.category}
@@ -431,9 +481,10 @@ function AttachmentStep({
           </select>
         </label>
 
-        <label className="field">
-          Description
+        <label className="flex flex-col space-y-1.5 md:col-span-2 xl:col-span-3">
+          <span className="text-sm font-medium text-foreground">Description</span>
           <input
+            className={FIELD_CONTROL_INPUT}
             disabled={pending || uploading}
             maxLength="500"
             onChange={(event) => setMetadata((current) => ({ ...current, description: event.target.value }))}
@@ -454,8 +505,9 @@ function AttachmentStep({
         </ul>
       ) : null}
 
-      <div className="actions">
+      <div className="mt-8 flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-end">
         <button
+          className="h-10 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
           disabled={pending || uploading || !selectedFiles.length}
           onClick={handleUpload}
           type="button"
@@ -683,7 +735,7 @@ export default function MultiStepIntakeForm({
 
   return (
     <form
-      className="intake-form stack"
+      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         const error = validateRequiredFields();
@@ -715,28 +767,28 @@ export default function MultiStepIntakeForm({
           }
         />
       ) : (
-        <section className="card">
-          <div className="step-header">
-            <p>
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          <div className="mb-6 border-b border-border pb-4">
+            <p className="text-sm font-medium text-muted-foreground">
               Step {activeStep + 1} of {sections.length + 1}
             </p>
 
-            <h3>{activeSection.label}</h3>
+            <h3 className="mt-1 text-lg font-semibold text-foreground">{activeSection.label}</h3>
 
             {activeSection.repeatable ? (
-              <p className="muted">This section can contain multiple records.</p>
+              <p className="mt-1 text-sm text-muted-foreground">This section can contain multiple records.</p>
             ) : null}
           </div>
 
           {activeSection.repeatable ? (
-          <div className="repeatable-list">
+          <div className="flex flex-col gap-4">
             {repeatableEntries.map((_entry, entryIndex) => (
-              <section className="repeatable-entry" key={`${activeSection.id}-${entryIndex}`}>
-                <div className="repeatable-entry-header">
+              <section className="rounded-xl border border-border bg-background/60 p-4" key={`${activeSection.id}-${entryIndex}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                   <button
                     aria-controls={`${activeSection.id}-${entryIndex}-body`}
                     aria-expanded={openEntries.includes(entryIndex)}
-                    className="accordion-toggle"
+                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-muted"
                     onClick={() => handleToggleEntry(activeSection, entryIndex)}
                     type="button"
                   >
@@ -746,6 +798,7 @@ export default function MultiStepIntakeForm({
                     <span>{activeSection.label} {entryIndex + 1}</span>
                   </button>
                   <button
+                    className="h-9 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={pending || repeatableEntries.length <= 1}
                     onClick={() => handleRemoveEntry(activeSection, entryIndex)}
                     type="button"
@@ -755,7 +808,7 @@ export default function MultiStepIntakeForm({
                 </div>
 
                 {openEntries.includes(entryIndex) ? (
-                  <div className="form-grid" id={`${activeSection.id}-${entryIndex}-body`}>
+                  <div className="grid grid-cols-1 gap-x-6 gap-y-5 pt-4 md:grid-cols-2 xl:grid-cols-3" id={`${activeSection.id}-${entryIndex}-body`}>
                     {activeSection.fields.map((field) => (
                       <FieldRenderer
                         key={`${field.path}-${entryIndex}`}
@@ -773,6 +826,7 @@ export default function MultiStepIntakeForm({
             ))}
 
             <button
+              className="h-10 w-fit rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted"
               onClick={() => handleAddEntry(activeSection)}
               type="button"
             >
@@ -780,14 +834,14 @@ export default function MultiStepIntakeForm({
             </button>
           </div>
           ) : activeSection.parentSection ? (
-          <div className="repeatable-list">
+          <div className="flex flex-col gap-4">
             {parentEntries.map((_entry, entryIndex) => (
-              <section className="repeatable-entry" key={`${activeSection.id}-${entryIndex}`}>
-                <div className="repeatable-entry-header">
+              <section className="rounded-xl border border-border bg-background/60 p-4" key={`${activeSection.id}-${entryIndex}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                   <button
                     aria-controls={`${activeSection.id}-${entryIndex}-body`}
                     aria-expanded={openEntries.includes(entryIndex)}
-                    className="accordion-toggle"
+                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-muted"
                     onClick={() => handleToggleEntry(activeSection, entryIndex)}
                     type="button"
                   >
@@ -799,7 +853,7 @@ export default function MultiStepIntakeForm({
                 </div>
 
                 {openEntries.includes(entryIndex) ? (
-                  <div className="form-grid" id={`${activeSection.id}-${entryIndex}-body`}>
+                  <div className="grid grid-cols-1 gap-x-6 gap-y-5 pt-4 md:grid-cols-2 xl:grid-cols-3" id={`${activeSection.id}-${entryIndex}-body`}>
                     {activeSection.fields.map((field) => (
                       <FieldRenderer
                         key={`${field.path}-${entryIndex}`}
@@ -817,7 +871,7 @@ export default function MultiStepIntakeForm({
             ))}
           </div>
           ) : (
-          <div className="form-grid">
+          <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
             {activeSection.fields.map((field) => (
               <FieldRenderer
                 key={field.path}
@@ -831,41 +885,51 @@ export default function MultiStepIntakeForm({
         </section>
       )}
 
-      <section className="card actions form-actions">
-        <button
-          type="button"
-          onClick={goBack}
-          disabled={pending || isFirstStep}
-        >
-          {BUTTON_LABELS.back}
-        </button>
+      <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+              type="button"
+              onClick={goBack}
+              disabled={pending || isFirstStep}
+            >
+              {BUTTON_LABELS.back}
+            </button>
 
-        <button
-          type="button"
-          onClick={() => onSaveDraft(values)}
-          disabled={pending || caseStatus === submittedStatus}
-        >
-          {BUTTON_LABELS.saveDraft}
-        </button>
+            <button
+              className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+              type="button"
+              onClick={() => onSaveDraft(values)}
+              disabled={pending || caseStatus === submittedStatus}
+            >
+              {BUTTON_LABELS.saveDraft}
+            </button>
+          </div>
 
-        {!isAttachmentStep ? (
-          <button
-            type="button"
-            onClick={goNext}
-            disabled={pending}
-          >
-            {isLastDataStep ? BUTTON_LABELS.addAttachments : BUTTON_LABELS.next}
-          </button>
-        ) : null}
+          <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+            {!isAttachmentStep ? (
+              <button
+                className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                type="button"
+                onClick={goNext}
+                disabled={pending}
+              >
+                {isLastDataStep ? BUTTON_LABELS.addAttachments : BUTTON_LABELS.next}
+              </button>
+            ) : null}
 
-        {canSubmitFromCurrentStep ? (
-          <button
-            type="submit"
-            disabled={pending || caseStatus === submittedStatus}
-          >
-            {BUTTON_LABELS.submitCase}
-          </button>
-        ) : null}
+            {canSubmitFromCurrentStep ? (
+              <button
+                className="h-10 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                type="submit"
+                disabled={pending || caseStatus === submittedStatus}
+              >
+                {BUTTON_LABELS.submitCase}
+              </button>
+            ) : null}
+          </div>
+        </div>
       </section>
     </form>
   );
