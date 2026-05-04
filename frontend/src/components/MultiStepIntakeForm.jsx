@@ -981,7 +981,7 @@ export default function MultiStepIntakeForm({
 
   return (
     <form
-      className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]"
+      className="grid h-[calc(100dvh-11rem)] min-h-0 grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]"
       onSubmit={(event) => {
         event.preventDefault();
         const validationResult = validateRequiredFields();
@@ -1007,9 +1007,9 @@ export default function MultiStepIntakeForm({
           {validationError}
         </p>
       ) : null}
-      <aside className="hidden lg:block">
-        <section className="sticky top-0 rounded-2xl border border-border bg-card p-3 shadow-sm">
-          <div className="max-h-[calc(100vh-14rem)] space-y-1 overflow-y-auto pr-1">
+      <aside className="hidden h-full lg:block">
+        <section className="sticky top-0 h-full rounded-2xl border border-border bg-card p-3 shadow-sm">
+          <div className="h-full space-y-1 overflow-y-auto pr-1">
             {steps.map((step, index) => {
               const isActive = index === activeStep;
               return (
@@ -1037,7 +1037,7 @@ export default function MultiStepIntakeForm({
         </section>
       </aside>
 
-      <div className="flex min-w-0 flex-col">
+      <div className="flex h-full min-h-0 min-w-0 flex-col">
         <div className="lg:hidden">
           <div className="mb-4 overflow-x-auto">
             <div className="flex gap-2 pb-2">
@@ -1058,7 +1058,7 @@ export default function MultiStepIntakeForm({
           </div>
         </div>
 
-        <div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {isAttachmentStep ? (
             <AttachmentStep
               attachments={values.attachments || []}
@@ -1203,8 +1203,8 @@ export default function MultiStepIntakeForm({
           )}
         </div>
 
-        <section className="sticky bottom-0 z-10 mt-3 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-          <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <section className="sticky bottom-0 z-10 mt-2 rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-3">
               <button
                 className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground shadow-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
