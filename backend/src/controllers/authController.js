@@ -14,12 +14,12 @@ import { changeOwnPassword, incrementAuthSessionVersionForLogin } from '../servi
 import { getSystemSettings } from '../services/systemSettingsService.js';
 
 function refreshCookieOptions(refreshTokenTtlSeconds = env.refreshTokenTtlSeconds) {
-  const isProduction = env.nodeEnv === 'production';
+  const secureCookie = env.cookieSecure;
 
   return {
     httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? 'none' : 'lax',
+    secure: secureCookie,
+    sameSite: env.cookieSameSite,
     maxAge: refreshTokenTtlSeconds * 1000,
     path: '/api/auth'
   };

@@ -98,6 +98,8 @@ export const env = {
     process.env.JWT_EXPIRES_IN ?? process.env.ACCESS_TOKEN_TTL_SECONDS,
     300
   ),
+  cookieSecure: process.env.COOKIE_SECURE === 'true',
+  cookieSameSite: process.env.COOKIE_SAME_SITE ?? (process.env.COOKIE_SECURE === 'true' ? 'none' : 'lax'),
   refreshTokenTtlSeconds: parseDurationSeconds(
     process.env.REFRESH_TOKEN_EXPIRES_IN ?? process.env.REFRESH_TOKEN_TTL_SECONDS,
     604800

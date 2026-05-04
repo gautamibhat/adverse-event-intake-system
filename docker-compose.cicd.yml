@@ -1,0 +1,10 @@
+services:
+  api:
+    image: ${CI_REGISTRY_IMAGE}/api:${CI_COMMIT_REF_SLUG}
+    ports:
+      - "127.0.0.1:${CI_API_PORT}:4000"
+    environment:
+      CLIENT_URL: http://${CI_PROJECT_PATH_SLUG}.msc.cs.nuim.ie
+      CLIENT_ORIGINS: http://${CI_PROJECT_PATH_SLUG}.msc.cs.nuim.ie
+      COOKIE_SECURE: "false"
+      COOKIE_SAME_SITE: lax

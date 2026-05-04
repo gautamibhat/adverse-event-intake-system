@@ -1,0 +1,46 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: ae-assist
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      MONGO_URI: mongodb://mongo:27017/ae-assist
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET}
+      CLIENT_URL: http://localhost:4000
+      CLIENT_ORIGINS: http://localhost:4000
+      COOKIE_SECURE: "false"
+      COOKIE_SAME_SITE: lax
+      JSON_BODY_LIMIT: 1mb
+      UPLOAD_DIR: uploads
+      SEED_DEV_USERS: ${SEED_DEV_USERS:-false}
+      DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@example.com}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-}
+      DEFAULT_REVIEWER_EMAIL: ${DEFAULT_REVIEWER_EMAIL:-reviewer@example.com}
+      DEFAULT_REVIEWER_PASSWORD: ${DEFAULT_REVIEWER_PASSWORD:-}
+      DEFAULT_REVIEWER2_EMAIL: ${DEFAULT_REVIEWER2_EMAIL:-reviewer2@example.com}
+      DEFAULT_REVIEWER2_PASSWORD: ${DEFAULT_REVIEWER2_PASSWORD:-}
+    volumes:
+      - uploads_data:/app/backend/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  mongo_data:
+  uploads_data:

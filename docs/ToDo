@@ -1,4 +1,0 @@
-1. Whitelist local IPAddress to connect to MongoDb Atlas https://cloud.mongodb.com/v2/69dfeff5181afeb772c1c372#/security/network/accessList (use curl -s https://api.ipify.org; echo)
-2. use https://tailwindcss.com for UI
-3. revisit backend env config for Docker/local deployment: remove hardcoded Atlas fallback, require/inject `MONGO_URI` for containers, and add `backend/.env.example`
-4. document/deploy frontend `VITE_API_BASE_URL` for non-dev builds so the app does not fail at runtime outside local development

@@ -190,7 +190,7 @@ export async function updateUser(userId, payload, actor = null) {
 }
 
 export async function seedDevelopmentUsers() {
-  if (env.nodeEnv === 'production' || !env.seedDevUsers) {
+  if (!env.seedDevUsers) {
     return;
   }
 

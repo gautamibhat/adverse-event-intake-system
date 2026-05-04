@@ -9,7 +9,13 @@ import reviewerRoutes from './routes/reviewerRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
+const currentFilePath = fileURLToPath(import.meta.url);
+const backendRoot = path.resolve(path.dirname(currentFilePath), '..');
+const frontendBuildPath = path.join(backendRoot, 'public');
 const app = express();
 
 if (env.nodeEnv === 'production') {
@@ -39,8 +45,13 @@ app.use('/api/cases', caseRoutes);
 app.use('/api/reviewer', reviewerRoutes);
 app.use('/api/admin', adminRoutes);
 
-// Attachments stay nested under case routes because guest uploads require
-// case number and draft token ownership checks.
+if (fs.existsSync(frontendBuildPath)) {
+  app.use(express.static(frontendBuildPath));
+
+  app.get(/^\/(?!api|health).*/, (_req, res) => {
+    res.sendFile(path.join(frontendBuildPath, 'index.html'));
+  });
+}
 
 app.use(notFoundHandler);
 app.use(errorHandler);

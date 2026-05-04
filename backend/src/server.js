@@ -8,7 +8,7 @@ async function bootstrap() {
   let connection = await connectToDatabase();
   app.locals.mongoose = connection.base;
   await seedDevelopmentUsers();
-  app.listen(env.port, () => {
+  app.listen(env.port, '0.0.0.0', () => {
     console.log(`Backend listening on http://localhost:${env.port}`);
   });
 }
