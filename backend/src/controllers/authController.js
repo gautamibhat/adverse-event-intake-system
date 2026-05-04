@@ -4,12 +4,13 @@ import {
   authenticateCredentials,
   createAccessToken,
   createRefreshToken,
+  revokeAllUserRefreshTokens,
   revokeRefreshToken,
   rotateRefreshToken,
   verifyAccessToken,
 } from '../services/authService.js';
 import { writeAuditLog } from '../services/auditService.js';
-import { changeOwnPassword } from '../services/userService.js';
+import { changeOwnPassword, incrementAuthSessionVersionForLogin } from '../services/userService.js';
 import { getSystemSettings } from '../services/systemSettingsService.js';
 
 function refreshCookieOptions(refreshTokenTtlSeconds = env.refreshTokenTtlSeconds) {
@@ -48,8 +49,11 @@ function buildSessionPayload(user = null, accessToken = null, session = null) {
 
 export async function login(req, res, next) {
   try {
-    const user = await authenticateCredentials(req.body?.email, req.body?.password);
+    const authUser = await authenticateCredentials(req.body?.email, req.body?.password);
     const settings = await getSystemSettings();
+    const user = await incrementAuthSessionVersionForLogin(authUser.id);
+    // Single active refresh session: new login invalidates refresh tokens from other devices/tabs.
+    await revokeAllUserRefreshTokens(user.id);
     const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
     const refreshTokenTtlSeconds = settings.session.refreshTokenTtlSeconds;
     const refreshToken = await createRefreshToken(user, refreshTokenTtlSeconds);

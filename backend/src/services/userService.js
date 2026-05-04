@@ -15,6 +15,21 @@ export async function findActiveUserById(userId) {
   return user.toAuthJSON();
 }
 
+/** After successful password check: bump session generation so prior access tokens stop working. */
+export async function incrementAuthSessionVersionForLogin(userId) {
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $inc: { authSessionVersion: 1 } },
+    { new: true }
+  );
+
+  if (!user || !user.active) {
+    throw new AppError('Authentication required', 401);
+  }
+
+  return user.toAuthJSON();
+}
+
 export async function findUserByEmail(email) {
   return User.findOne({ email: String(email || '').trim().toLowerCase() });
 }

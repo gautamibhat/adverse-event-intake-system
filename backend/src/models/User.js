@@ -53,7 +53,9 @@ const UserSchema = new Schema(
     permissions: { type: [String], default: undefined },
     passwordHash: { type: String, required: true },
     mustChangePassword: { type: Boolean, default: false },
-    active: { type: Boolean, default: true }
+    active: { type: Boolean, default: true },
+    /** Bumped on each login so older access tokens fail verification (strict single session). */
+    authSessionVersion: { type: Number, default: 0, min: 0 }
   },
   {
     timestamps: true
@@ -86,6 +88,7 @@ UserSchema.methods.toAuthJSON = function toAuthJSON() {
     permissions,
     mustChangePassword: this.mustChangePassword,
     active: this.active,
+    authSessionVersion: this.authSessionVersion ?? 0,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt
   };

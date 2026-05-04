@@ -42,6 +42,12 @@ function createToken(user, type, ttlSeconds) {
     iat: now,
     exp: now + ttlSeconds
   };
+
+  if (type === 'access') {
+    const sv = Number(user.authSessionVersion ?? 0);
+    payload.sv = Number.isFinite(sv) && sv >= 0 ? sv : 0;
+  }
+
   const encodedPayload = base64UrlEncode(payload);
 
   return `${encodedPayload}.${sign(encodedPayload)}`;
@@ -63,7 +69,14 @@ function verifyToken(token, expectedType) {
     throw new AppError('Invalid authentication token', 401);
   }
 
-  const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+  let payload;
+
+  try {
+    payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+  } catch (_error) {
+    // Ensure malformed payloads are treated as auth failures, not server errors.
+    throw new AppError('Invalid authentication token', 401);
+  }
   const now = Math.floor(nowProvider() / 1000);
 
   if (payload.type !== expectedType || payload.v !== TOKEN_VERSION) {
@@ -121,7 +134,19 @@ export async function createRefreshToken(user, ttlSeconds = env.refreshTokenTtlS
 
 export async function verifyAccessToken(token) {
   const payload = verifyToken(token, 'access');
-  return activeUserLookup(payload.sub);
+
+  // Reject legacy access tokens without sv (strict session); forces re-login once after deploy.
+  if (payload.sv === undefined || payload.sv === null) {
+    throw new AppError('Session replaced. Please log in again.', 401);
+  }
+
+  const user = await activeUserLookup(payload.sub);
+
+  if (Number(payload.sv) !== Number(user.authSessionVersion ?? 0)) {
+    throw new AppError('Session replaced. Please log in again.', 401);
+  }
+
+  return user;
 }
 
 export async function verifyRefreshToken(token) {
@@ -179,6 +204,14 @@ export async function revokeRefreshToken(token) {
   } catch (_error) {
     return false;
   }
+}
+
+/** Revoke every active refresh token for this user (e.g. new login elsewhere). */
+export async function revokeAllUserRefreshTokens(userId) {
+  await refreshTokenModel.updateMany(
+    { userId, revokedAt: null },
+    { $set: { revokedAt: new Date(nowProvider()) } }
+  );
 }
 
 export function __setAuthServiceTestDependencies({

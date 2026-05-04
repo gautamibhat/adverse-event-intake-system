@@ -38,9 +38,14 @@ export function onSessionExpired(handler) {
   sessionExpiredHandler = handler;
 }
 
-function notifySessionExpired() {
+function pickSessionExpiredMessage(error) {
+  const msg = error?.response?.data?.message;
+  return typeof msg === 'string' && msg.trim() ? msg : 'Your session has expired. Please log in again.';
+}
+
+function notifySessionExpired(error) {
   setAccessToken('');
-  sessionExpiredHandler?.('Your session has expired. Please log in again.');
+  sessionExpiredHandler?.(pickSessionExpiredMessage(error));
 }
 
 api.interceptors.response.use(
@@ -53,7 +58,7 @@ api.interceptors.response.use(
 
     if (status !== 401 || originalRequest?._retry || isAuthRequest) {
       if (status === 401 && !isAuthRequest) {
-        notifySessionExpired();
+        notifySessionExpired(error);
       }
 
       return Promise.reject(error);
@@ -67,7 +72,7 @@ api.interceptors.response.use(
       const session = sessionResponse.data;
 
       if (!session?.authenticated || !session.accessToken) {
-        notifySessionExpired();
+        notifySessionExpired(error);
         return Promise.reject(error);
       }
 
@@ -75,8 +80,8 @@ api.interceptors.response.use(
       originalRequest.headers = originalRequest.headers || {};
       originalRequest.headers.Authorization = `Bearer ${session.accessToken}`;
       return api(originalRequest);
-    } catch (_refreshError) {
-      notifySessionExpired();
+    } catch (refreshError) {
+      notifySessionExpired(refreshError);
       return Promise.reject(error);
     }
   }

@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
+import crypto from 'crypto';
 import test from 'node:test';
+import { env } from '../src/config/env.js';
 import {
   __setAuthServiceTestDependencies,
+  createAccessToken,
   createRefreshToken,
+  revokeAllUserRefreshTokens,
   revokeRefreshToken,
   rotateRefreshToken,
+  verifyAccessToken,
   verifyRefreshToken
 } from '../src/services/authService.js';
 
@@ -14,8 +19,23 @@ const USER = Object.freeze({
   name: 'Review User',
   role: 'reviewer',
   permissions: ['case:review'],
-  mustChangePassword: false
+  mustChangePassword: false,
+  authSessionVersion: 5
 });
+
+function decodeAccessPayload(token) {
+  const [encodedPayload] = String(token).split('.');
+  return JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+}
+
+function signEncodedPayload(encodedPayload) {
+  return crypto.createHmac('sha256', env.authSecret).update(encodedPayload).digest('base64url');
+}
+
+function makeSignedAccessToken(payload) {
+  const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${encodedPayload}.${signEncodedPayload(encodedPayload)}`;
+}
 
 function createFakeRefreshTokenModel() {
   const records = [];
@@ -46,6 +66,23 @@ function createFakeRefreshTokenModel() {
           return findMatchingRecord(query);
         }
       };
+    },
+    async updateMany(filter, update) {
+      const revokedAt = update?.$set?.revokedAt;
+      let modified = 0;
+
+      for (const record of records) {
+        if (
+          String(record.userId) === String(filter.userId) &&
+          record.revokedAt == null &&
+          filter.revokedAt == null
+        ) {
+          record.revokedAt = revokedAt;
+          modified += 1;
+        }
+      }
+
+      return { modifiedCount: modified };
     }
   };
 }
@@ -137,5 +174,79 @@ test('expired refresh token is rejected', async () => {
   await assert.rejects(
     () => rotateRefreshToken(refreshToken, 60),
     /Authentication token expired/
+  );
+});
+
+test('access token payload includes sv matching user.authSessionVersion', () => {
+  installAuthTestDependencies();
+  const token = createAccessToken(USER, 3600);
+  const payload = decodeAccessPayload(token);
+
+  assert.equal(payload.sv, USER.authSessionVersion);
+  assert.equal(payload.type, 'access');
+});
+
+test('verifyAccessToken succeeds when token sv matches user.authSessionVersion', async () => {
+  installAuthTestDependencies();
+  const token = createAccessToken(USER, 3600);
+  const user = await verifyAccessToken(token);
+
+  assert.equal(user.id, USER.id);
+  assert.equal(user.authSessionVersion, USER.authSessionVersion);
+});
+
+test('verifyAccessToken rejects stale sv (simulates login elsewhere)', async () => {
+  installAuthTestDependencies();
+  const token = createAccessToken({ ...USER, authSessionVersion: 3 }, 3600);
+
+  await assert.rejects(
+    () => verifyAccessToken(token),
+    /Session replaced\. Please log in again\./
+  );
+});
+
+test('verifyAccessToken rejects legacy access tokens without sv', async () => {
+  installAuthTestDependencies();
+  const now = Math.floor(Date.now() / 1000);
+  const legacyToken = makeSignedAccessToken({
+    v: 1,
+    type: 'access',
+    sub: USER.id,
+    email: USER.email,
+    name: USER.name,
+    role: USER.role,
+    permissions: USER.permissions,
+    mustChangePassword: false,
+    iat: now,
+    exp: now + 3600
+  });
+
+  await assert.rejects(
+    () => verifyAccessToken(legacyToken),
+    /Session replaced\. Please log in again\./
+  );
+});
+
+test('revokeAllUserRefreshTokens revokes every active token for that user', async () => {
+  const { model } = installAuthTestDependencies();
+  const first = await createRefreshToken(USER, 60);
+  const second = await createRefreshToken(USER, 60);
+
+  assert.equal(model.records.length, 2);
+  assert.equal(model.records[0].revokedAt, undefined);
+  assert.equal(model.records[1].revokedAt, undefined);
+
+  await revokeAllUserRefreshTokens(USER.id);
+
+  assert.ok(model.records[0].revokedAt instanceof Date);
+  assert.ok(model.records[1].revokedAt instanceof Date);
+
+  await assert.rejects(
+    () => rotateRefreshToken(first, 60),
+    /Refresh token is invalid or has been revoked/
+  );
+  await assert.rejects(
+    () => rotateRefreshToken(second, 60),
+    /Refresh token is invalid or has been revoked/
   );
 });

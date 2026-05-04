@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { Bell, ChevronDown, CircleHelp, ShieldPlus, UserRound } from 'lucide-react';
+import { Bell, ChevronDown, CircleHelp, ShieldPlus } from 'lucide-react';
 import ThemeToggle from './ThemeToggle.jsx';
 
 export default function TopBar({ title }) {
@@ -16,8 +16,11 @@ export default function TopBar({ title }) {
   }
 
   return (
-    <header className={`fixed top-0 z-50 border-b border-border bg-card/95 text-card-foreground backdrop-blur ${authenticated ? 'left-64 w-[calc(100%-16rem)]' : 'left-0 w-full'}`}>
-      <nav className={`flex w-full items-center justify-between ${authenticated ? 'h-16 px-4 sm:px-6' : 'h-[5.5rem] px-6 sm:px-10 lg:px-14'}`}>
+    <header
+      className={`fixed top-0 z-50 h-18 border-b border-border bg-background text-foreground backdrop-blur ${authenticated ? 'left-0 right-0 lg:left-64 lg:right-0' : 'left-0 right-0'
+        }`}
+    >
+      <nav className="flex h-full w-full items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-4">
           {authenticated ? (
             title ? <h1 className="text-sm font-semibold text-muted-foreground">{title}</h1> : null
@@ -76,13 +79,6 @@ export default function TopBar({ title }) {
                 >
                   <CircleHelp className="h-6 w-6" aria-hidden="true" />
                 </a>
-                <NavLink
-                  aria-label="Sign in"
-                  className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card text-foreground transition hover:bg-muted hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  to="/login"
-                >
-                  <UserRound className="h-6 w-6" aria-hidden="true" />
-                </NavLink>
               </>
             ) : null}
 
@@ -103,7 +99,7 @@ export default function TopBar({ title }) {
                     </button>
                   </>
                 ) : (
-                  <NavLink className="block rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground" role="menuitem" to="/login" onClick={() => setMenuOpen(false)} >
+                  <NavLink className="block rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground" role="menuitem" to="/" onClick={() => setMenuOpen(false)} >
                     Sign in
                   </NavLink>
                 )}

@@ -25,7 +25,7 @@ export default function ChangePasswordPage() {
   const [error, setError] = useState('');
 
   if (!authenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/" replace />;
   }
 
   if (!user?.mustChangePassword) {
@@ -61,7 +61,7 @@ export default function ChangePasswordPage() {
   }
 
   return (
-    <main className="auth-page">
+    <main className="auth-page flex h-full min-h-0 w-full min-w-0 flex-col items-center justify-center overflow-y-auto p-6">
       <form className="card auth-card stack" onSubmit={handleSubmit}>
         <div>
           <h1>Change password</h1>

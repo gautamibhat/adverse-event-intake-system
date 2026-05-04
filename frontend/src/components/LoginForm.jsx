@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { getDefaultPathForUser } from '../auth/redirects.js';
 
-export default function LoginForm({ onSuccess }) {
+export default function LoginForm({ onSuccess, suppressSessionMessage = false }) {
   const { message, signIn } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -11,7 +11,8 @@ export default function LoginForm({ onSuccess }) {
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const sessionMessage = location.state?.message || message;
+  // When suppressSessionMessage, parent page shows auth/router notices; keep form for field errors only.
+  const sessionMessage = suppressSessionMessage ? '' : location.state?.message || message;
 
   async function handleSubmit(event) {
     event.preventDefault();

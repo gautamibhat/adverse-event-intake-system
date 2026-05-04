@@ -7,6 +7,7 @@ const DEFAULT_IDLE_TIMEOUT_MINUTES = 5;
 const ACTIVITY_EVENTS = ['click', 'keydown', 'mousedown', 'mousemove', 'scroll', 'touchstart'];
 const ACTIVITY_RECORD_INTERVAL_MS = 5000;
 const LAST_ACTIVITY_KEY = 'ae:lastActivityAt';
+const SESSION_EVENT_KEY = 'ae:sessionEvent';
 let lastActivityWriteAt = 0;
 
 function getLastActivityAt() {
@@ -29,6 +30,17 @@ function clearLastActivity() {
   window.localStorage.removeItem(LAST_ACTIVITY_KEY);
 }
 
+function broadcastSessionEvent(type) {
+  window.localStorage.setItem(
+    SESSION_EVENT_KEY,
+    JSON.stringify({
+      type,
+      at: Date.now(),
+      id: crypto.randomUUID()
+    })
+  );
+}
+
 function getIdleTimeoutMs(sessionSettings = {}) {
   const timeoutMinutes = sessionSettings.sessionTimeoutMinutes ?? DEFAULT_IDLE_TIMEOUT_MINUTES;
   return Math.max(timeoutMinutes, DEFAULT_IDLE_TIMEOUT_MINUTES) * 60 * 1000;
@@ -36,6 +48,7 @@ function getIdleTimeoutMs(sessionSettings = {}) {
 
 export function AuthProvider({ children }) {
   const idleTimeoutId = useRef(null);
+  const idleCheckIntervalId = useRef(null);
   const [session, setSession] = useState({
     loading: true,
     authenticated: false,
@@ -43,6 +56,21 @@ export function AuthProvider({ children }) {
     navigation: [],
     message: ''
   });
+  const clearSessionState = useCallback(({ message = '', clearActivity = false } = {}) => {
+    setAccessToken('');
+
+    if (clearActivity) {
+      clearLastActivity();
+    }
+
+    setSession({
+      loading: false,
+      authenticated: false,
+      user: null,
+      navigation: [],
+      message
+    });
+  }, []);
 
   const loadCurrentUser = useCallback(async ({ expiredSession = false } = {}) => {
     setSession((current) => ({ ...current, loading: true }));
@@ -54,15 +82,13 @@ export function AuthProvider({ children }) {
         const lastActivityAt = getLastActivityAt();
 
         if (lastActivityAt && Date.now() - lastActivityAt >= getIdleTimeoutMs(nextSession.session)) {
+          console.debug('[auth] Session expired while restoring session from storage.');
           await authApi.logout();
-          clearLastActivity();
-          setSession({
-            loading: false,
-            authenticated: false,
-            user: null,
-            navigation: [],
-            message: 'Your session has expired. Please log in again.'
+          clearSessionState({
+            message: 'Your session has expired. Please log in again.',
+            clearActivity: true
           });
+          broadcastSessionEvent('expired');
           return;
         }
       }
@@ -80,18 +106,12 @@ export function AuthProvider({ children }) {
             : ''
       });
     } catch (error) {
-      setSession({
-        loading: false,
-        authenticated: false,
-        user: null,
-        navigation: [],
-        message:
-          error.response?.status === 401
-            ? 'Your session has expired. Please log in again.'
-            : ''
-      });
+      // Do not persist a generic "session expired" message here: a 401 on /api/auth/me during
+      // cold load (e.g. stale refresh cookie) would re-set it on every refresh. Explicit expiry
+      // paths (idle, interceptor, session replaced) already set message before redirect.
+      clearSessionState({ message: '' });
     }
-  }, []);
+  }, [clearSessionState]);
 
   useEffect(() => {
     loadCurrentUser();
@@ -108,38 +128,94 @@ export function AuthProvider({ children }) {
 
     const timeoutMs = getIdleTimeoutMs(session.session);
 
+    function scheduleIdleExpiry(delayMs = timeoutMs) {
+      window.clearTimeout(idleTimeoutId.current);
+      idleTimeoutId.current = window.setTimeout(expireIdleSession, delayMs);
+    }
+
+    function scheduleFromLastActivity() {
+      const lastActivityAt = getLastActivityAt();
+      const elapsed = lastActivityAt ? Date.now() - lastActivityAt : timeoutMs;
+      const remainingMs = Math.max(timeoutMs - elapsed, 0);
+      scheduleIdleExpiry(remainingMs);
+    }
+
+    function hasSessionExpiredByIdle() {
+      const lastActivityAt = getLastActivityAt();
+      return Boolean(lastActivityAt) && Date.now() - lastActivityAt >= timeoutMs;
+    }
+
     function expireIdleSession() {
-      setAccessToken('');
+      // Keep tabs in sync: if another tab updated activity recently, do not expire this tab.
+      if (!hasSessionExpiredByIdle()) {
+        scheduleFromLastActivity();
+        return;
+      }
+
+      console.debug('[auth] Idle timeout reached. Signing out user.');
       authApi.logout().finally(() => {
-        clearLastActivity();
-        setSession({
-          loading: false,
-          authenticated: false,
-          user: null,
-          navigation: [],
-          message: 'Your session has expired. Please log in again.'
+        clearSessionState({
+          message: 'Your session has expired. Please log in again.',
+          clearActivity: true
         });
+        broadcastSessionEvent('expired');
       });
     }
 
     function resetIdleTimer() {
       recordActivity();
-      window.clearTimeout(idleTimeoutId.current);
-      idleTimeoutId.current = window.setTimeout(expireIdleSession, timeoutMs);
+      scheduleIdleExpiry(timeoutMs);
+    }
+
+    function handleStorageEvent(event) {
+      if (event.key === LAST_ACTIVITY_KEY) {
+        scheduleFromLastActivity();
+        return;
+      }
+
+      if (event.key !== SESSION_EVENT_KEY || !event.newValue) {
+        return;
+      }
+
+      try {
+        const sessionEvent = JSON.parse(event.newValue);
+
+        if (sessionEvent.type === 'logout' || sessionEvent.type === 'expired') {
+          console.debug('[auth] Received cross-tab session event:', sessionEvent.type);
+          clearSessionState({
+            message:
+              sessionEvent.type === 'expired'
+                ? 'Your session has expired. Please log in again.'
+                : ''
+          });
+        }
+      } catch (_error) {
+        // Ignore malformed cross-tab events.
+      }
     }
 
     resetIdleTimer();
+    // Defensive check for environments where timeout callbacks may be delayed/throttled.
+    idleCheckIntervalId.current = window.setInterval(() => {
+      if (hasSessionExpiredByIdle()) {
+        expireIdleSession();
+      }
+    }, 15_000);
     ACTIVITY_EVENTS.forEach((eventName) => {
       window.addEventListener(eventName, resetIdleTimer, { passive: true });
     });
+    window.addEventListener('storage', handleStorageEvent);
 
     return () => {
       window.clearTimeout(idleTimeoutId.current);
+      window.clearInterval(idleCheckIntervalId.current);
       ACTIVITY_EVENTS.forEach((eventName) => {
         window.removeEventListener(eventName, resetIdleTimer);
       });
+      window.removeEventListener('storage', handleStorageEvent);
     };
   }, [
+    clearSessionState,
     session.accessToken,
     session.authenticated,
     session.session?.autoSignOutEnabled,
@@ -148,17 +224,13 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     onSessionExpired((message) => {
-      setSession({
-        loading: false,
-        authenticated: false,
-        user: null,
-        navigation: [],
-        message
-      });
+      console.debug('[auth] API interceptor reported expired session.');
+      clearSessionState({ message });
+      broadcastSessionEvent('expired');
     });
 
     return () => onSessionExpired(null);
-  }, []);
+  }, [clearSessionState]);
 
   const signIn = useCallback(async (credentials) => {
     const nextSession = await authApi.login(credentials);
@@ -168,16 +240,15 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await authApi.logout();
-    clearLastActivity();
-    setSession({
-      loading: false,
-      authenticated: false,
-      user: null,
-      navigation: [],
-      message: ''
-    });
-  }, []);
+    try {
+      await authApi.logout();
+    } finally {
+      // Always clear local auth state even if server logout fails.
+      clearSessionState({ clearActivity: true });
+      broadcastSessionEvent('logout');
+      console.debug('[auth] User signed out and local session cleared.');
+    }
+  }, [clearSessionState]);
 
   const changePassword = useCallback(async (payload) => {
     const nextSession = await authApi.changePassword(payload);
@@ -185,15 +256,20 @@ export function AuthProvider({ children }) {
     return nextSession;
   }, []);
 
+  const dismissAuthMessage = useCallback(() => {
+    setSession((current) => ({ ...current, message: '' }));
+  }, []);
+
   const value = useMemo(
     () => ({
       ...session,
       changePassword,
+      dismissAuthMessage,
       signIn,
       signOut,
       reloadCurrentUser: loadCurrentUser
     }),
-    [changePassword, loadCurrentUser, session, signIn, signOut]
+    [changePassword, dismissAuthMessage, loadCurrentUser, session, signIn, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

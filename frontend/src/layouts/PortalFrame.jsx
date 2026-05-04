@@ -6,18 +6,20 @@ export default function PortalFrame({ title }) {
   const { authenticated, loading, navigation } = useAuth();
 
   return (
-    <div className="h-screen overflow-hidden bg-background text-foreground">
+    <div
+      className={`flex h-full min-h-0 w-full min-w-0 flex-col bg-background text-foreground ${authenticated ? 'lg:pl-64' : ''}`}
+    >
       {authenticated ? <Sidebar navigation={navigation} /> : null}
 
-      <div className={`${authenticated ? 'ml-64' : ''} flex h-screen min-h-0 flex-col overflow-hidden pb-16 pt-16`}>
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
         {loading ? (
-          <main className="flex min-h-0 flex-1 flex-col overflow-hidden p-6">
+          <main className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-4 py-6 pb-8 sm:px-6 lg:px-8">
             <section className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
               <p className="text-sm text-muted-foreground">Loading...</p>
             </section>
           </main>
         ) : (
-          <main className="flex min-h-0 flex-1 flex-col overflow-hidden p-6">
+          <main className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-4 py-6 pb-8 sm:px-6 lg:px-8">
             <Outlet />
           </main>
         )}
