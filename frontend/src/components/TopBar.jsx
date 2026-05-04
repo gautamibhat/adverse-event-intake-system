@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { Bell, ChevronDown, CircleHelp, ShieldPlus, UserRound } from 'lucide-react';
+import { Bell, ChevronDown, CircleHelp, ShieldPlus } from 'lucide-react';
 import ThemeToggle from './ThemeToggle.jsx';
 
 export default function TopBar({ title }) {
@@ -76,13 +76,6 @@ export default function TopBar({ title }) {
                 >
                   <CircleHelp className="h-6 w-6" aria-hidden="true" />
                 </a>
-                <NavLink
-                  aria-label="Sign in"
-                  className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card text-foreground transition hover:bg-muted hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  to="/login"
-                >
-                  <UserRound className="h-6 w-6" aria-hidden="true" />
-                </NavLink>
               </>
             ) : null}
 
@@ -103,7 +96,7 @@ export default function TopBar({ title }) {
                     </button>
                   </>
                 ) : (
-                  <NavLink className="block rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground" role="menuitem" to="/login" onClick={() => setMenuOpen(false)} >
+                  <NavLink className="block rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground" role="menuitem" to="/" onClick={() => setMenuOpen(false)} >
                     Sign in
                   </NavLink>
                 )}

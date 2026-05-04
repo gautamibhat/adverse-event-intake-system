@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   __setAuthServiceTestDependencies,
   createRefreshToken,
+  revokeAllUserRefreshTokens,
   revokeRefreshToken,
   rotateRefreshToken,
   verifyRefreshToken
@@ -46,6 +47,23 @@ function createFakeRefreshTokenModel() {
           return findMatchingRecord(query);
         }
       };
+    },
+    async updateMany(filter, update) {
+      const revokedAt = update?.$set?.revokedAt;
+      let modified = 0;
+
+      for (const record of records) {
+        if (
+          String(record.userId) === String(filter.userId) &&
+          record.revokedAt == null &&
+          filter.revokedAt == null
+        ) {
+          record.revokedAt = revokedAt;
+          modified += 1;
+        }
+      }
+
+      return { modifiedCount: modified };
     }
   };
 }
@@ -137,5 +155,29 @@ test('expired refresh token is rejected', async () => {
   await assert.rejects(
     () => rotateRefreshToken(refreshToken, 60),
     /Authentication token expired/
+  );
+});
+
+test('revokeAllUserRefreshTokens revokes every active token for that user', async () => {
+  const { model } = installAuthTestDependencies();
+  const first = await createRefreshToken(USER, 60);
+  const second = await createRefreshToken(USER, 60);
+
+  assert.equal(model.records.length, 2);
+  assert.equal(model.records[0].revokedAt, undefined);
+  assert.equal(model.records[1].revokedAt, undefined);
+
+  await revokeAllUserRefreshTokens(USER.id);
+
+  assert.ok(model.records[0].revokedAt instanceof Date);
+  assert.ok(model.records[1].revokedAt instanceof Date);
+
+  await assert.rejects(
+    () => rotateRefreshToken(first, 60),
+    /Refresh token is invalid or has been revoked/
+  );
+  await assert.rejects(
+    () => rotateRefreshToken(second, 60),
+    /Refresh token is invalid or has been revoked/
   );
 });

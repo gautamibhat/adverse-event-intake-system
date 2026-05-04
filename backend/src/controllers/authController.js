@@ -4,6 +4,7 @@ import {
   authenticateCredentials,
   createAccessToken,
   createRefreshToken,
+  revokeAllUserRefreshTokens,
   revokeRefreshToken,
   rotateRefreshToken,
   verifyAccessToken,
@@ -50,6 +51,8 @@ export async function login(req, res, next) {
   try {
     const user = await authenticateCredentials(req.body?.email, req.body?.password);
     const settings = await getSystemSettings();
+    // Single active refresh session: new login invalidates refresh tokens from other devices/tabs.
+    await revokeAllUserRefreshTokens(user.id);
     const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
     const refreshTokenTtlSeconds = settings.session.refreshTokenTtlSeconds;
     const refreshToken = await createRefreshToken(user, refreshTokenTtlSeconds);

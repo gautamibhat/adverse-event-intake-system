@@ -63,7 +63,14 @@ function verifyToken(token, expectedType) {
     throw new AppError('Invalid authentication token', 401);
   }
 
-  const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+  let payload;
+
+  try {
+    payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+  } catch (_error) {
+    // Ensure malformed payloads are treated as auth failures, not server errors.
+    throw new AppError('Invalid authentication token', 401);
+  }
   const now = Math.floor(nowProvider() / 1000);
 
   if (payload.type !== expectedType || payload.v !== TOKEN_VERSION) {
@@ -179,6 +186,14 @@ export async function revokeRefreshToken(token) {
   } catch (_error) {
     return false;
   }
+}
+
+/** Revoke every active refresh token for this user (e.g. new login elsewhere). */
+export async function revokeAllUserRefreshTokens(userId) {
+  await refreshTokenModel.updateMany(
+    { userId, revokedAt: null },
+    { $set: { revokedAt: new Date(nowProvider()) } }
+  );
 }
 
 export function __setAuthServiceTestDependencies({

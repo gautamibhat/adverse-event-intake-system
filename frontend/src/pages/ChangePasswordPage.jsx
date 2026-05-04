@@ -25,7 +25,7 @@ export default function ChangePasswordPage() {
   const [error, setError] = useState('');
 
   if (!authenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/" replace />;
   }
 
   if (!user?.mustChangePassword) {

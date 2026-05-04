@@ -16,7 +16,7 @@ export default function ProtectedRoute({ allowPasswordChangeRequired = false, pe
   }
 
   if (!authenticated) {
-    return <Navigate to="/login" replace state={{ from: location, message }} />;
+    return <Navigate to="/" replace state={{ from: location, message }} />;
   }
 
   if (user?.mustChangePassword && !allowPasswordChangeRequired) {
