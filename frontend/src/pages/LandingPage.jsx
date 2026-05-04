@@ -1,12 +1,25 @@
+import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { FileText, ShieldCheck, TrendingUp } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { retrieveDraft } from '../api/caseApi.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { getDefaultPathForUser } from '../auth/redirects.js';
 import LandingOptionCard from '../components/LandingOptionCard.jsx';
+import LoginForm from '../components/LoginForm.jsx';
 import landingPageBg from '../assets/landing_page_bg.png';
 
 export default function LandingPage() {
   const { authenticated, loading, user } = useAuth();
+  const navigate = useNavigate();
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [draftForm, setDraftForm] = useState({ caseId: '', draftToken: '' });
+  const [draftError, setDraftError] = useState('');
+  const retrieveDraftMutation = useMutation({
+    mutationFn: ({ caseId, draftToken }) => retrieveDraft(caseId, draftToken)
+  });
 
   if (loading) {
     return (
@@ -20,6 +33,27 @@ export default function LandingPage() {
 
   if (authenticated) {
     return <Navigate to={getDefaultPathForUser(user)} replace />;
+  }
+
+  async function handleRetrieveDraft(event) {
+    event.preventDefault();
+    setDraftError('');
+
+    try {
+      const draft = await retrieveDraftMutation.mutateAsync({
+        caseId: draftForm.caseId.trim(),
+        draftToken: draftForm.draftToken.trim()
+      });
+
+      navigate('/consumer', {
+        state: {
+          draft,
+          draftToken: draftForm.draftToken.trim()
+        }
+      });
+    } catch (err) {
+      setDraftError(err.response?.data?.message || 'Unable to retrieve draft.');
+    }
   }
 
   return (
@@ -54,6 +88,22 @@ export default function LandingPage() {
           <div className="mt-7 grid gap-6 md:grid-cols-2">
             <LandingOptionCard
               description="Continue without creating an account."
+              footer={
+                <span className="text-sm text-muted-foreground">
+                  Already have a draft?{' '}
+                  <button
+                    className="p-0 text-sm font-medium text-primary hover:underline"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setDraftOpen(true);
+                      setDraftError('');
+                    }}
+                    type="button"
+                  >
+                    Continue saved draft
+                  </button>
+                </span>
+              }
               label="Report an adverse event"
               to="/consumer"
               variant="primary"
@@ -61,7 +111,7 @@ export default function LandingPage() {
             <LandingOptionCard
               description="For reviewers, admins, and internal users."
               label="Login as a user"
-              to="/login"
+              onClick={() => setLoginOpen(true)}
             />
           </div>
 
@@ -103,6 +153,71 @@ export default function LandingPage() {
         </div>
 
       </section>
+
+      {loginOpen ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm">
+          <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-lg">
+            <div className="mb-4 flex justify-end">
+              <button
+                className="h-9 border border-border px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={() => setLoginOpen(false)}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+            <LoginForm onSuccess={(_session, nextPath) => navigate(nextPath, { replace: true })} />
+          </section>
+        </div>
+      ) : null}
+
+      {draftOpen ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm">
+          <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-lg">
+            <form className="flex flex-col gap-4" onSubmit={handleRetrieveDraft}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-semibold tracking-tight">Continue saved draft</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Enter your case ID and draft token.
+                  </p>
+                </div>
+                <button
+                  className="h-9 border border-border px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={() => setDraftOpen(false)}
+                  type="button"
+                >
+                  Close
+                </button>
+              </div>
+              {draftError ? <p className="error">{draftError}</p> : null}
+              <label className="field">
+                Case ID
+                <input
+                  onChange={(event) => setDraftForm((current) => ({ ...current, caseId: event.target.value }))}
+                  required
+                  value={draftForm.caseId}
+                />
+              </label>
+              <label className="field">
+                Draft token
+                <input
+                  onChange={(event) => setDraftForm((current) => ({ ...current, draftToken: event.target.value }))}
+                  required
+                  value={draftForm.draftToken}
+                />
+              </label>
+              <button
+                className="inline-flex h-10 w-fit items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                disabled={retrieveDraftMutation.isPending}
+                type="submit"
+              >
+                {retrieveDraftMutation.isPending ? 'Retrieving...' : 'Retrieve draft'}
+              </button>
+            </form>
+          </section>
+        </div>
+      ) : null}
     </main>
   );
 }

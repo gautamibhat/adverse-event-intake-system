@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import MultiStepIntakeForm from '../components/MultiStepIntakeForm.jsx';
 import {
   getAeCaseFormConfig,
@@ -95,9 +96,13 @@ function buildInitialValuesFromConfig(config) {
 
 export default function ConsumerWizardPage() {
   const queryClient = useQueryClient();
-  const [flowMode, setFlowMode] = useState('choose');
-  const [caseNumber, setCaseNumber] = useState('');
-  const [draftToken, setDraftToken] = useState('');
+  const location = useLocation();
+  const restoredDraft = location.state?.draft;
+  const restoredDraftToken = location.state?.draftToken || '';
+  const [flowMode, setFlowMode] = useState('form');
+  const [draftModalOpen, setDraftModalOpen] = useState(false);
+  const [caseNumber, setCaseNumber] = useState(restoredDraft?.casenumber || '');
+  const [draftToken, setDraftToken] = useState(restoredDraftToken);
   const [newDraftToken, setNewDraftToken] = useState('');
   const [status, setStatus] = useState('');
   const [retrievalForm, setRetrievalForm] = useState({
@@ -105,7 +110,7 @@ export default function ConsumerWizardPage() {
     draftToken: ''
   });
 
-  const [initialValues, setInitialValues] = useState(null);
+  const [initialValues, setInitialValues] = useState(restoredDraft || null);
 
   const [localError, setLocalError] = useState('');
   const {
@@ -174,6 +179,16 @@ export default function ConsumerWizardPage() {
     }
   }, [formConfig, initialValues]);
 
+  useEffect(() => {
+    if (restoredDraft) {
+      setCaseNumber(restoredDraft.casenumber);
+      setDraftToken(restoredDraftToken);
+      setStatus(restoredDraft.status || '');
+      setInitialValues(restoredDraft);
+      setFlowMode('form');
+    }
+  }, [restoredDraft, restoredDraftToken]);
+
   const heading = useMemo(() => {
     if (!caseNumber) return 'New adverse event case';
     return `Case ${caseNumber}`;
@@ -215,6 +230,7 @@ export default function ConsumerWizardPage() {
       setStatus(draft.status || defaultCaseStatus);
       setInitialValues(draft);
       setFlowMode('form');
+      setDraftModalOpen(false);
     } catch (err) {
       setLocalError(err.response?.data?.message || 'Unable to retrieve draft.');
     }
@@ -338,30 +354,44 @@ export default function ConsumerWizardPage() {
 
   return (
     <div className="consumer-intake stack">
-      <section className="card consumer-choice">
+      <section className="card flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2>Adverse event report</h2>
+          <p className="helper">
+            {FORM_HELPER_TEXT.draftCreatedOnSave}
+          </p>
+        </div>
         <button
-          className={flowMode === 'form' ? 'active' : ''}
-          onClick={handleStartNewReport}
-          type="button"
-        >
-          Start a New Report
-        </button>
-        <button
-          className={flowMode === 'retrieve' ? 'active' : ''}
+          className="h-10 border border-primary/40 px-4 text-sm text-primary hover:bg-primary/10"
           onClick={() => {
-            setFlowMode('retrieve');
+            setDraftModalOpen(true);
             setLocalError('');
           }}
           type="button"
         >
-          Continue a Saved Draft
+          Continue saved draft
         </button>
       </section>
 
-      {flowMode === 'retrieve' ? (
-        <section className="card stack">
-          <h2>Continue a saved draft</h2>
-          <form className="retrieve-form" onSubmit={handleRetrieveDraft}>
+      {draftModalOpen ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm">
+          <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-lg">
+            <form className="flex flex-col gap-4" onSubmit={handleRetrieveDraft}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-semibold tracking-tight">Continue saved draft</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Enter your case ID and draft token.
+                  </p>
+                </div>
+                <button
+                  className="h-9 border border-border px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={() => setDraftModalOpen(false)}
+                  type="button"
+                >
+                  Close
+                </button>
+              </div>
             <label className="field">
               {COMMON_LABELS.caseId}
               <input
@@ -388,19 +418,16 @@ export default function ConsumerWizardPage() {
                 value={retrievalForm.draftToken}
               />
             </label>
-            <div className="actions">
-              <button disabled={pending} type="submit">
-                {pending ? 'Retrieving...' : 'Retrieve Draft'}
-              </button>
-            </div>
+            <button
+              className="inline-flex h-10 w-fit items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+              disabled={pending}
+              type="submit"
+            >
+              {pending ? 'Retrieving...' : 'Retrieve Draft'}
+            </button>
           </form>
-        </section>
-      ) : null}
-
-      {flowMode === 'choose' ? (
-        <section className="card">
-          <p>Start a new adverse event report, or retrieve a saved draft using your case ID and draft token.</p>
-        </section>
+          </section>
+        </div>
       ) : null}
 
       {flowMode === 'form' ? (
