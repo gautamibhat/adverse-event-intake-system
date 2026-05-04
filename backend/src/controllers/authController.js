@@ -13,10 +13,12 @@ import { changeOwnPassword } from '../services/userService.js';
 import { getSystemSettings } from '../services/systemSettingsService.js';
 
 function refreshCookieOptions(refreshTokenTtlSeconds = env.refreshTokenTtlSeconds) {
+  const isProduction = env.nodeEnv === 'production';
+
   return {
     httpOnly: true,
-    secure: env.nodeEnv === 'production',
-    sameSite: 'lax',
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
     maxAge: refreshTokenTtlSeconds * 1000,
     path: '/api/auth'
   };
@@ -34,12 +36,13 @@ function getBearerToken(req) {
   return header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
 }
 
-function buildSessionPayload(user = null, accessToken = null) {
+function buildSessionPayload(user = null, accessToken = null, session = null) {
   return {
     authenticated: Boolean(user),
     user,
     accessToken,
-    navigation: getNavigationForUser(user)
+    navigation: getNavigationForUser(user),
+    session
   };
 }
 
@@ -48,12 +51,13 @@ export async function login(req, res, next) {
     const user = await authenticateCredentials(req.body?.email, req.body?.password);
     const settings = await getSystemSettings();
     const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
-    const refreshToken = await createRefreshToken(user, settings.session.refreshTokenTtlSeconds);
+    const refreshTokenTtlSeconds = settings.session.refreshTokenTtlSeconds;
+    const refreshToken = await createRefreshToken(user, refreshTokenTtlSeconds);
 
     res.cookie(
       env.refreshTokenCookieName,
       refreshToken,
-      refreshCookieOptions(settings.session.refreshTokenTtlSeconds)
+      refreshCookieOptions(refreshTokenTtlSeconds)
     );
     await writeAuditLog({
       actor: user,
@@ -61,7 +65,7 @@ export async function login(req, res, next) {
       entityType: 'user',
       entityId: user.id
     });
-    res.status(200).json(buildSessionPayload(user, accessToken));
+    res.status(200).json(buildSessionPayload(user, accessToken, settings.session));
   } catch (error) {
     next(error);
   }
@@ -85,7 +89,8 @@ export async function getCurrentUser(req, res, next) {
 
     if (bearerToken) {
       user = await verifyAccessToken(bearerToken);
-      return res.status(200).json(buildSessionPayload(user, bearerToken));
+      const settings = await getSystemSettings();
+      return res.status(200).json(buildSessionPayload(user, bearerToken, settings.session));
     }
 
     const refreshToken = req.cookies?.[env.refreshTokenCookieName];
@@ -95,7 +100,8 @@ export async function getCurrentUser(req, res, next) {
     }
 
     const settings = await getSystemSettings();
-    const rotatedSession = await rotateRefreshToken(refreshToken, settings.session.refreshTokenTtlSeconds);
+    const refreshTokenTtlSeconds = settings.session.refreshTokenTtlSeconds;
+    const rotatedSession = await rotateRefreshToken(refreshToken, refreshTokenTtlSeconds);
 
     user = rotatedSession.user;
     const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
@@ -103,9 +109,9 @@ export async function getCurrentUser(req, res, next) {
     res.cookie(
       env.refreshTokenCookieName,
       rotatedSession.refreshToken,
-      refreshCookieOptions(settings.session.refreshTokenTtlSeconds)
+      refreshCookieOptions(refreshTokenTtlSeconds)
     );
-    res.status(200).json(buildSessionPayload(user, accessToken));
+    res.status(200).json(buildSessionPayload(user, accessToken, settings.session));
   } catch (error) {
     clearRefreshCookie(res);
     next(error);
@@ -122,7 +128,8 @@ export async function changePassword(req, res, next) {
     const settings = await getSystemSettings();
     const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
     const existingRefreshToken = req.cookies?.[env.refreshTokenCookieName];
-    const refreshToken = await createRefreshToken(user, settings.session.refreshTokenTtlSeconds);
+    const refreshTokenTtlSeconds = settings.session.refreshTokenTtlSeconds;
+    const refreshToken = await createRefreshToken(user, refreshTokenTtlSeconds);
 
     if (existingRefreshToken) {
       await revokeRefreshToken(existingRefreshToken);
@@ -131,9 +138,9 @@ export async function changePassword(req, res, next) {
     res.cookie(
       env.refreshTokenCookieName,
       refreshToken,
-      refreshCookieOptions(settings.session.refreshTokenTtlSeconds)
+      refreshCookieOptions(refreshTokenTtlSeconds)
     );
-    res.status(200).json(buildSessionPayload(user, accessToken));
+    res.status(200).json(buildSessionPayload(user, accessToken, settings.session));
   } catch (error) {
     next(error);
   }

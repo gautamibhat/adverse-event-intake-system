@@ -12,6 +12,10 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 const app = express();
 
+if (env.nodeEnv === 'production') {
+  app.set('trust proxy', 1);
+}
+
 function corsOrigin(origin, callback) {
   if (!origin || env.clientOrigins.includes(origin)) {
     return callback(null, true);

@@ -1,28 +1,41 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as authApi from '../api/authApi.js';
 import { onSessionExpired, setAccessToken } from '../api/client.js';
 
 const AuthContext = createContext(null);
+const DEFAULT_IDLE_TIMEOUT_MINUTES = 5;
+const ACTIVITY_EVENTS = ['click', 'keydown', 'mousedown', 'mousemove', 'scroll', 'touchstart'];
+const ACTIVITY_RECORD_INTERVAL_MS = 5000;
+const LAST_ACTIVITY_KEY = 'ae:lastActivityAt';
+let lastActivityWriteAt = 0;
 
-function getTokenExpiryMs(token) {
-  try {
-    const [encodedPayload] = String(token || '').split('.');
+function getLastActivityAt() {
+  return Number(window.localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
+}
 
-    if (!encodedPayload) {
-      return null;
-    }
+function recordActivity({ force = false } = {}) {
+  const now = Date.now();
 
-    const base64 = encodedPayload.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-    const payload = JSON.parse(window.atob(padded));
-
-    return payload.exp ? payload.exp * 1000 : null;
-  } catch (_error) {
-    return null;
+  if (!force && now - lastActivityWriteAt < ACTIVITY_RECORD_INTERVAL_MS) {
+    return;
   }
+
+  lastActivityWriteAt = now;
+  window.localStorage.setItem(LAST_ACTIVITY_KEY, String(now));
+}
+
+function clearLastActivity() {
+  lastActivityWriteAt = 0;
+  window.localStorage.removeItem(LAST_ACTIVITY_KEY);
+}
+
+function getIdleTimeoutMs(sessionSettings = {}) {
+  const timeoutMinutes = sessionSettings.sessionTimeoutMinutes ?? DEFAULT_IDLE_TIMEOUT_MINUTES;
+  return Math.max(timeoutMinutes, DEFAULT_IDLE_TIMEOUT_MINUTES) * 60 * 1000;
 }
 
 export function AuthProvider({ children }) {
+  const idleTimeoutId = useRef(null);
   const [session, setSession] = useState({
     loading: true,
     authenticated: false,
@@ -36,6 +49,28 @@ export function AuthProvider({ children }) {
 
     try {
       const nextSession = await authApi.getCurrentUser();
+
+      if (nextSession.authenticated && nextSession.session?.autoSignOutEnabled) {
+        const lastActivityAt = getLastActivityAt();
+
+        if (lastActivityAt && Date.now() - lastActivityAt >= getIdleTimeoutMs(nextSession.session)) {
+          await authApi.logout();
+          clearLastActivity();
+          setSession({
+            loading: false,
+            authenticated: false,
+            user: null,
+            navigation: [],
+            message: 'Your session has expired. Please log in again.'
+          });
+          return;
+        }
+      }
+
+      if (nextSession.authenticated) {
+        recordActivity({ force: true });
+      }
+
       setSession({
         ...nextSession,
         loading: false,
@@ -67,19 +102,49 @@ export function AuthProvider({ children }) {
       return undefined;
     }
 
-    const expiresAt = getTokenExpiryMs(session.accessToken);
-
-    if (!expiresAt) {
+    if (!session.session?.autoSignOutEnabled) {
       return undefined;
     }
 
-    const timeoutId = window.setTimeout(() => {
-      setAccessToken('');
-      loadCurrentUser({ expiredSession: true });
-    }, Math.max(expiresAt - Date.now(), 0));
+    const timeoutMs = getIdleTimeoutMs(session.session);
 
-    return () => window.clearTimeout(timeoutId);
-  }, [loadCurrentUser, session.accessToken, session.authenticated]);
+    function expireIdleSession() {
+      setAccessToken('');
+      authApi.logout().finally(() => {
+        clearLastActivity();
+        setSession({
+          loading: false,
+          authenticated: false,
+          user: null,
+          navigation: [],
+          message: 'Your session has expired. Please log in again.'
+        });
+      });
+    }
+
+    function resetIdleTimer() {
+      recordActivity();
+      window.clearTimeout(idleTimeoutId.current);
+      idleTimeoutId.current = window.setTimeout(expireIdleSession, timeoutMs);
+    }
+
+    resetIdleTimer();
+    ACTIVITY_EVENTS.forEach((eventName) => {
+      window.addEventListener(eventName, resetIdleTimer, { passive: true });
+    });
+
+    return () => {
+      window.clearTimeout(idleTimeoutId.current);
+      ACTIVITY_EVENTS.forEach((eventName) => {
+        window.removeEventListener(eventName, resetIdleTimer);
+      });
+    };
+  }, [
+    session.accessToken,
+    session.authenticated,
+    session.session?.autoSignOutEnabled,
+    session.session?.sessionTimeoutMinutes
+  ]);
 
   useEffect(() => {
     onSessionExpired((message) => {
@@ -97,12 +162,14 @@ export function AuthProvider({ children }) {
 
   const signIn = useCallback(async (credentials) => {
     const nextSession = await authApi.login(credentials);
+    recordActivity({ force: true });
     setSession({ ...nextSession, loading: false, message: '' });
     return nextSession;
   }, []);
 
   const signOut = useCallback(async () => {
     await authApi.logout();
+    clearLastActivity();
     setSession({
       loading: false,
       authenticated: false,

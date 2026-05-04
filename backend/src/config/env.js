@@ -19,8 +19,10 @@ const AUTH_SECRET_PLACEHOLDER_PATTERNS = [
   /your[-_ ]?auth[-_ ]?secret/i
 ];
 
+const configuredClientUrl = process.env.CLIENT_URL ?? process.env.CLIENT_ORIGIN;
+
 const defaultClientOrigins = [
-  process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',
+  configuredClientUrl ?? 'http://localhost:5173',
   'http://localhost:5173',
   'http://127.0.0.1:5173'
 ];
@@ -84,7 +86,7 @@ export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
   mongoUri: process.env.MONGO_URI ?? 'mongodb://127.0.0.1:27017/ae-assist',
-  clientOrigin: process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',
+  clientOrigin: configuredClientUrl ?? 'http://localhost:5173',
   clientOrigins: (process.env.CLIENT_ORIGINS
     ? process.env.CLIENT_ORIGINS.split(',')
     : defaultClientOrigins)
@@ -94,7 +96,7 @@ export const env = {
   refreshTokenCookieName: process.env.REFRESH_TOKEN_COOKIE_NAME ?? 'ae_refresh_token',
   accessTokenTtlSeconds: parseDurationSeconds(
     process.env.JWT_EXPIRES_IN ?? process.env.ACCESS_TOKEN_TTL_SECONDS,
-    900
+    300
   ),
   refreshTokenTtlSeconds: parseDurationSeconds(
     process.env.REFRESH_TOKEN_EXPIRES_IN ?? process.env.REFRESH_TOKEN_TTL_SECONDS,

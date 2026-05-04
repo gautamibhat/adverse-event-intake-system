@@ -3,7 +3,7 @@ import { getSettings, updateSettings } from '../api/adminApi.js';
 
 const EMPTY_FORM = {
   session: {
-    sessionTimeoutMinutes: 15,
+    sessionTimeoutMinutes: 5,
     rememberedSessionDays: 7,
     autoSignOutEnabled: true
   },
@@ -29,7 +29,7 @@ function toForm(settings) {
 
   return {
     session: {
-      sessionTimeoutMinutes: settings.session?.sessionTimeoutMinutes ?? 15,
+      sessionTimeoutMinutes: settings.session?.sessionTimeoutMinutes ?? 5,
       rememberedSessionDays: settings.session?.rememberedSessionDays ?? 7,
       autoSignOutEnabled: settings.session?.autoSignOutEnabled ?? true
     },
