@@ -1,5 +1,7 @@
 import api, { setAccessToken } from './client.js';
 
+let currentUserRequest = null;
+
 function applySession(response) {
   const session = response.data;
   setAccessToken(session.accessToken || '');
@@ -7,8 +9,16 @@ function applySession(response) {
 }
 
 export async function getCurrentUser() {
-  const response = await api.get('/api/auth/me');
-  return applySession(response);
+  if (!currentUserRequest) {
+    currentUserRequest = api
+      .get('/api/auth/me')
+      .then(applySession)
+      .finally(() => {
+        currentUserRequest = null;
+      });
+  }
+
+  return currentUserRequest;
 }
 
 export async function login(credentials) {
