@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { getDashboard } from '../api/adminApi.js';
+import { ADMIN_PAGE_TEXT } from '../constants/pageText.js';
+import { AUDIT_LOG_TABLE_COLUMNS } from '../constants/tableColumns.js';
+import { LOADING_TEXT } from '../constants/uiLabels.js';
+import { queryKeys } from '../query/queryKeys.js';
 import { formatDate } from '../utils/formatters.js';
 
 const METRIC_CARDS = [
@@ -43,43 +47,23 @@ const METRIC_CARDS = [
 ];
 
 export default function AdminHomePage() {
-  const [dashboard, setDashboard] = useState(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const {
+    data: dashboard,
+    error,
+    isLoading
+  } = useQuery({
+    queryKey: queryKeys.admin.dashboard(),
+    queryFn: getDashboard
+  });
+  const errorMessage = error?.response?.data?.message || (error ? 'Unable to load admin dashboard.' : '');
 
-  useEffect(() => {
-    let active = true;
-
-    getDashboard()
-      .then((data) => {
-        if (active) {
-          setDashboard(data);
-          setError('');
-        }
-      })
-      .catch((err) => {
-        if (active) {
-          setError(err.response?.data?.message || 'Unable to load admin dashboard.');
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (loading) {
-    return <section className="card">Loading dashboard...</section>;
+  if (isLoading) {
+    return <section className="card">{LOADING_TEXT.dashboard}</section>;
   }
 
   return (
     <div className="stack">
-      {error ? <p className="error">{error}</p> : null}
+      {errorMessage ? <p className="error">{errorMessage}</p> : null}
 
       <section className="metric-grid">
         {METRIC_CARDS.map((metric) => (
@@ -97,15 +81,15 @@ export default function AdminHomePage() {
       </section>
 
       <section className="card stack">
-        <h2>Recent activity</h2>
+        <h2>{ADMIN_PAGE_TEXT.recentActivityTitle}</h2>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Actor</th>
-                <th>Action</th>
-                <th>Entity</th>
+                <th>{AUDIT_LOG_TABLE_COLUMNS.date}</th>
+                <th>{AUDIT_LOG_TABLE_COLUMNS.actor}</th>
+                <th>{AUDIT_LOG_TABLE_COLUMNS.action}</th>
+                <th>{AUDIT_LOG_TABLE_COLUMNS.entity}</th>
               </tr>
             </thead>
             <tbody>

@@ -1,17 +1,42 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { getFormConfiguration, updateFormFieldConfiguration } from '../api/adminApi.js';
 import TablePagination from '../components/TablePagination.jsx';
+import { ADMIN_PAGE_TEXT } from '../constants/pageText.js';
+import { FORM_CONFIG_TABLE_COLUMNS } from '../constants/tableColumns.js';
+import { BUTTON_LABELS, COMMON_LABELS, EMPTY_STATE_TEXT, FILTER_LABELS, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
+import { queryKeys } from '../query/queryKeys.js';
 
 const PAGE_SIZE = 12;
 
 export default function AdminFormConfigPage() {
-  const [config, setConfig] = useState(null);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  const [localError, setLocalError] = useState('');
   const [filters, setFilters] = useState({ search: '', section: '', repeatable: '' });
   const [notice, setNotice] = useState('');
   const [page, setPage] = useState(1);
   const [pendingChange, setPendingChange] = useState(null);
   const [pendingFieldPath, setPendingFieldPath] = useState('');
+  const {
+    data: config,
+    error: configError
+  } = useQuery({
+    queryKey: queryKeys.admin.formConfig(),
+    queryFn: getFormConfiguration
+  });
+  const updateFieldMutation = useMutation({
+    mutationFn: updateFormFieldConfiguration,
+    onSuccess: async (nextConfig) => {
+      queryClient.setQueryData(queryKeys.admin.formConfig(), nextConfig);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.formConfig() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.case.formConfig() })
+      ]);
+    }
+  });
+  const error = localError ||
+    configError?.response?.data?.message ||
+    (configError ? 'Unable to load form configuration.' : '');
 
   const rows = useMemo(
     () =>
@@ -44,19 +69,6 @@ export default function AdminFormConfigPage() {
   }, [filters, rows]);
 
   const pagedRows = filteredRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  useEffect(() => {
-    loadConfig();
-  }, []);
-
-  async function loadConfig() {
-    try {
-      setConfig(await getFormConfiguration());
-      setError('');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to load form configuration.');
-    }
-  }
 
   function updateFilter(event) {
     const { name, value } = event.target;
@@ -99,7 +111,7 @@ export default function AdminFormConfigPage() {
       return;
     }
 
-    setError('');
+    setLocalError('');
     setNotice('');
     setPendingChange({
       changes,
@@ -120,24 +132,23 @@ export default function AdminFormConfigPage() {
 
   async function saveFieldToggle(field, changes) {
     setPendingFieldPath(field.path);
-    setError('');
+    setLocalError('');
     setNotice('');
 
     try {
       const nextEnabled = changes.enabled ?? field.enabled;
       const nextRequired = nextEnabled ? changes.required ?? field.required : false;
-      const nextConfig = await updateFormFieldConfiguration({
+      await updateFieldMutation.mutateAsync({
         sectionId: field.sectionId,
         fieldPath: field.path,
         enabled: nextEnabled,
         required: nextRequired
       });
 
-      setConfig(nextConfig);
       setNotice(`${field.label} updated.`);
       return true;
     } catch (err) {
-      setError(err.response?.data?.message || 'Unable to update field configuration.');
+      setLocalError(err.response?.data?.message || 'Unable to update field configuration.');
       return false;
     } finally {
       setPendingFieldPath('');
@@ -159,7 +170,7 @@ export default function AdminFormConfigPage() {
   return (
     <div className="stack admin-page-fill">
       <section className="card stack">
-        <h2>Form configuration</h2>
+        <h2>{ADMIN_PAGE_TEXT.formConfig.title}</h2>
         <p className="helper">
           {config ? `${config.formId} v${config.version}` : 'Loading configuration...'}
         </p>
@@ -169,24 +180,24 @@ export default function AdminFormConfigPage() {
 
       <section className="card stack table-card">
         <div className="section-heading">
-          <h3>Configured fields</h3>
+          <h3>{ADMIN_PAGE_TEXT.formConfig.configuredFieldsTitle}</h3>
           <span className="status-pill">{filteredRows.length} fields</span>
         </div>
 
         <div className="filter-row">
           <label className="field">
-            Search
+            {COMMON_LABELS.search}
             <input
               name="search"
               onChange={updateFilter}
-              placeholder="Section, field, path"
+              placeholder={PLACEHOLDER_TEXT.sectionFieldPath}
               value={filters.search}
             />
           </label>
           <label className="field">
-            Section
+            {FORM_CONFIG_TABLE_COLUMNS.section}
             <select name="section" onChange={updateFilter} value={filters.section}>
-              <option value="">All sections</option>
+              <option value="">{FILTER_LABELS.allSections}</option>
               {(config?.sections ?? []).map((section) => (
                 <option key={section.id} value={section.id}>
                   {section.label}
@@ -195,11 +206,11 @@ export default function AdminFormConfigPage() {
             </select>
           </label>
           <label className="field">
-            Repeatable
+            {FORM_CONFIG_TABLE_COLUMNS.repeatable}
             <select name="repeatable" onChange={updateFilter} value={filters.repeatable}>
-              <option value="">All</option>
-              <option value="true">Repeatable</option>
-              <option value="false">Single</option>
+              <option value="">{FILTER_LABELS.all}</option>
+              <option value="true">{FILTER_LABELS.repeatable}</option>
+              <option value="false">{FILTER_LABELS.single}</option>
             </select>
           </label>
         </div>
@@ -208,13 +219,13 @@ export default function AdminFormConfigPage() {
           <table>
             <thead>
               <tr>
-                <th>Section</th>
-                <th>Repeatable</th>
-                <th>Field</th>
-                <th>Type</th>
-                <th>Path</th>
-                <th>Required</th>
-                <th>Enabled</th>
+                <th>{FORM_CONFIG_TABLE_COLUMNS.section}</th>
+                <th>{FORM_CONFIG_TABLE_COLUMNS.repeatable}</th>
+                <th>{FORM_CONFIG_TABLE_COLUMNS.field}</th>
+                <th>{FORM_CONFIG_TABLE_COLUMNS.type}</th>
+                <th>{FORM_CONFIG_TABLE_COLUMNS.path}</th>
+                <th>{FORM_CONFIG_TABLE_COLUMNS.required}</th>
+                <th>{FORM_CONFIG_TABLE_COLUMNS.enabled}</th>
               </tr>
             </thead>
             <tbody>
@@ -255,7 +266,7 @@ export default function AdminFormConfigPage() {
               ))}
               {pagedRows.length ? null : (
                 <tr>
-                  <td colSpan="7">No fields found.</td>
+                  <td colSpan="7">{EMPTY_STATE_TEXT.fields}</td>
                 </tr>
               )}
             </tbody>
@@ -279,7 +290,7 @@ export default function AdminFormConfigPage() {
           >
             <div className="stack">
               <div>
-                <h2 id="form-config-confirm-title">Confirm configuration change</h2>
+                <h2 id="form-config-confirm-title">{ADMIN_PAGE_TEXT.formConfig.confirmTitle}</h2>
                 <p className="helper">
                   Review this change before it is saved to the consumer form configuration.
                 </p>
@@ -321,14 +332,14 @@ export default function AdminFormConfigPage() {
                   onClick={closePendingChange}
                   type="button"
                 >
-                  Cancel
+                  {BUTTON_LABELS.cancel}
                 </button>
                 <button
                   disabled={pendingFieldPath === pendingChange.field.path}
                   onClick={confirmPendingChange}
                   type="button"
                 >
-                  {pendingFieldPath === pendingChange.field.path ? 'Saving...' : 'Confirm'}
+                  {pendingFieldPath === pendingChange.field.path ? 'Saving...' : BUTTON_LABELS.confirm}
                 </button>
               </div>
             </div>

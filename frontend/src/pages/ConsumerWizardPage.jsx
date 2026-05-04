@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import MultiStepIntakeForm from '../components/MultiStepIntakeForm.jsx';
 import {
@@ -9,6 +10,10 @@ import {
   deleteCaseAttachment,
   submitCase
 } from '../api/caseApi.js';
+import { FORM_HELPER_TEXT } from '../constants/formText.js';
+import { BUTTON_LABELS, COMMON_LABELS, LOADING_TEXT } from '../constants/uiLabels.js';
+import { queryKeys } from '../query/queryKeys.js';
+import { getStatusLabel } from '../utils/statusUtils.js';
 
 function getEmptyValue(field) {
   if (field.dataType === 'boolean') return null;
@@ -89,6 +94,7 @@ function buildInitialValuesFromConfig(config) {
 }
 
 export default function ConsumerWizardPage() {
+  const queryClient = useQueryClient();
   const [flowMode, setFlowMode] = useState('choose');
   const [caseNumber, setCaseNumber] = useState('');
   const [draftToken, setDraftToken] = useState('');
@@ -99,34 +105,74 @@ export default function ConsumerWizardPage() {
     draftToken: ''
   });
 
-  const [formConfig, setFormConfig] = useState(null);
   const [initialValues, setInitialValues] = useState(null);
 
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const [localError, setLocalError] = useState('');
+  const {
+    data: formConfig,
+    error: formConfigError,
+    isLoading: formConfigLoading
+  } = useQuery({
+    queryKey: queryKeys.case.formConfig(),
+    queryFn: getAeCaseFormConfig
+  });
+  const createDraftMutation = useMutation({
+    mutationFn: createAndSaveDraftCase,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.dashboard() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.casesRoot() })
+      ]);
+    }
+  });
+  const retrieveDraftMutation = useMutation({
+    mutationFn: ({ caseId, draftToken }) => retrieveDraft(caseId, draftToken)
+  });
+  const updateDraftMutation = useMutation({
+    mutationFn: ({ caseNumber: activeCaseNumber, values, draftToken: activeDraftToken }) =>
+      updateDraftCase(activeCaseNumber, values, activeDraftToken),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.casesRoot() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.dashboard() })
+      ]);
+    }
+  });
+  const uploadAttachmentsMutation = useMutation({
+    mutationFn: ({ activeCaseNumber, activeDraftToken, files, metadata }) =>
+      uploadCaseAttachments(activeCaseNumber, activeDraftToken, files, metadata)
+  });
+  const deleteAttachmentMutation = useMutation({
+    mutationFn: ({ activeCaseNumber, attachmentId, activeDraftToken }) =>
+      deleteCaseAttachment(activeCaseNumber, attachmentId, activeDraftToken)
+  });
+  const submitCaseMutation = useMutation({
+    mutationFn: ({ activeCaseNumber, activeDraftToken, values }) =>
+      submitCase(activeCaseNumber, activeDraftToken, values),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.dashboard() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.casesRoot() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.reviewer.all })
+      ]);
+    }
+  });
+  const pending = formConfigLoading ||
+    createDraftMutation.isPending ||
+    retrieveDraftMutation.isPending ||
+    updateDraftMutation.isPending ||
+    uploadAttachmentsMutation.isPending ||
+    deleteAttachmentMutation.isPending ||
+    submitCaseMutation.isPending;
+  const error = localError ||
+    formConfigError?.response?.data?.message ||
+    (formConfigError ? 'Unable to load form configuration.' : '');
 
   useEffect(() => {
-    async function initPage() {
-      setPending(true);
-      setError('');
-
-      try {
-        const config = await getAeCaseFormConfig();
-
-        setFormConfig(config);
-        setInitialValues(buildInitialValuesFromConfig(config));
-      } catch (err) {
-        setError(
-          err.response?.data?.message ||
-            'Unable to load form configuration.'
-        );
-      } finally {
-        setPending(false);
-      }
+    if (formConfig && !initialValues) {
+      setInitialValues(buildInitialValuesFromConfig(formConfig));
     }
-
-    initPage();
-  }, []);
+  }, [formConfig, initialValues]);
 
   const heading = useMemo(() => {
     if (!caseNumber) return 'New adverse event case';
@@ -135,6 +181,10 @@ export default function ConsumerWizardPage() {
 
   const defaultCaseStatus =
     formConfig?.enums?.CASE_STATUS_MAP?.INCOMPLETE ?? 'Incomplete';
+  const caseStatusLabel = getStatusLabel(
+    status || defaultCaseStatus,
+    formConfig?.enums?.CASE_STATUS_MAP
+  );
 
   function handleStartNewReport() {
     setFlowMode('form');
@@ -142,7 +192,7 @@ export default function ConsumerWizardPage() {
     setDraftToken('');
     setNewDraftToken('');
     setStatus('');
-    setError('');
+    setLocalError('');
 
     if (formConfig) {
       setInitialValues(buildInitialValuesFromConfig(formConfig));
@@ -151,15 +201,14 @@ export default function ConsumerWizardPage() {
 
   async function handleRetrieveDraft(event) {
     event.preventDefault();
-    setPending(true);
-    setError('');
+    setLocalError('');
     setNewDraftToken('');
 
     try {
-      const draft = await retrieveDraft(
-        retrievalForm.caseId.trim(),
-        retrievalForm.draftToken.trim()
-      );
+      const draft = await retrieveDraftMutation.mutateAsync({
+        caseId: retrievalForm.caseId.trim(),
+        draftToken: retrievalForm.draftToken.trim()
+      });
 
       setCaseNumber(draft.casenumber);
       setDraftToken(retrievalForm.draftToken.trim());
@@ -167,9 +216,7 @@ export default function ConsumerWizardPage() {
       setInitialValues(draft);
       setFlowMode('form');
     } catch (err) {
-      setError(err.response?.data?.message || 'Unable to retrieve draft.');
-    } finally {
-      setPending(false);
+      setLocalError(err.response?.data?.message || 'Unable to retrieve draft.');
     }
   }
 
@@ -178,17 +225,16 @@ export default function ConsumerWizardPage() {
   }
 
   async function handleSaveDraft(values) {
-    setPending(true);
-    setError('');
+    setLocalError('');
 
     try {
       let saved;
       let activeDraftToken = draftToken;
 
       if (caseNumber) {
-        saved = await updateDraftCase(caseNumber, values, draftToken);
+        saved = await updateDraftMutation.mutateAsync({ caseNumber, values, draftToken });
       } else {
-        const draft = await createAndSaveDraftCase(values);
+        const draft = await createDraftMutation.mutateAsync(values);
         saved = draft.case;
         activeDraftToken = draft.draftToken;
         setCaseNumber(saved.casenumber);
@@ -203,10 +249,8 @@ export default function ConsumerWizardPage() {
         case: saved
       };
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save draft.');
+      setLocalError(err.response?.data?.message || 'Failed to save draft.');
       throw err;
-    } finally {
-      setPending(false);
     }
   }
 
@@ -214,12 +258,12 @@ export default function ConsumerWizardPage() {
     let saved;
 
     if (caseNumber) {
-      saved = await updateDraftCase(caseNumber, values, draftToken);
+      saved = await updateDraftMutation.mutateAsync({ caseNumber, values, draftToken });
       setStatus(saved.status || defaultCaseStatus);
       return { caseNumber, draftToken, case: saved };
     }
 
-    const draft = await createAndSaveDraftCase(values);
+    const draft = await createDraftMutation.mutateAsync(values);
     saved = draft.case;
     setCaseNumber(saved.casenumber);
     setDraftToken(draft.draftToken);
@@ -234,23 +278,31 @@ export default function ConsumerWizardPage() {
   }
 
   async function handleUploadAttachments(activeCaseNumber, activeDraftToken, files, metadata) {
-    return uploadCaseAttachments(activeCaseNumber, activeDraftToken, files, metadata);
+    return uploadAttachmentsMutation.mutateAsync({
+      activeCaseNumber,
+      activeDraftToken,
+      files,
+      metadata
+    });
   }
 
   async function handleDeleteAttachment(activeCaseNumber, activeDraftToken, attachmentId) {
-    return deleteCaseAttachment(activeCaseNumber, attachmentId, activeDraftToken);
+    return deleteAttachmentMutation.mutateAsync({
+      activeCaseNumber,
+      activeDraftToken,
+      attachmentId
+    });
   }
 
   async function handleSubmit(values) {
-    setPending(true);
-    setError('');
+    setLocalError('');
 
     try {
       let activeCaseNumber = caseNumber;
       let activeDraftToken = draftToken;
 
       if (!activeCaseNumber) {
-        const draft = await createAndSaveDraftCase(values);
+        const draft = await createDraftMutation.mutateAsync(values);
         const saved = draft.case;
 
         activeCaseNumber = saved.casenumber;
@@ -260,10 +312,18 @@ export default function ConsumerWizardPage() {
         setNewDraftToken(draft.draftToken);
         setStatus(saved.status || defaultCaseStatus);
       } else {
-        await updateDraftCase(activeCaseNumber, values, activeDraftToken);
+        await updateDraftMutation.mutateAsync({
+          caseNumber: activeCaseNumber,
+          values,
+          draftToken: activeDraftToken
+        });
       }
 
-      const submitted = await submitCase(activeCaseNumber, activeDraftToken, values);
+      const submitted = await submitCaseMutation.mutateAsync({
+        activeCaseNumber,
+        activeDraftToken,
+        values
+      });
       setDraftToken('');
       setNewDraftToken('');
       setStatus(
@@ -272,9 +332,7 @@ export default function ConsumerWizardPage() {
           'Submitted'
       );
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to submit case.');
-    } finally {
-      setPending(false);
+      setLocalError(err.response?.data?.message || 'Failed to submit case.');
     }
   }
 
@@ -292,7 +350,7 @@ export default function ConsumerWizardPage() {
           className={flowMode === 'retrieve' ? 'active' : ''}
           onClick={() => {
             setFlowMode('retrieve');
-            setError('');
+            setLocalError('');
           }}
           type="button"
         >
@@ -305,7 +363,7 @@ export default function ConsumerWizardPage() {
           <h2>Continue a saved draft</h2>
           <form className="retrieve-form" onSubmit={handleRetrieveDraft}>
             <label className="field">
-              Case ID
+              {COMMON_LABELS.caseId}
               <input
                 onChange={(event) =>
                   setRetrievalForm((current) => ({
@@ -350,12 +408,12 @@ export default function ConsumerWizardPage() {
           <div>
             <h2>{heading}</h2>
             <p className="helper">
-              A draft is created only when you save or submit the case.
+              {FORM_HELPER_TEXT.draftCreatedOnSave}
             </p>
           </div>
 
           <p className="status-pill">
-            Status: <strong>{status || defaultCaseStatus}</strong>
+            {COMMON_LABELS.status}: <strong>{caseStatusLabel}</strong>
           </p>
         </section>
       ) : null}
@@ -369,14 +427,14 @@ export default function ConsumerWizardPage() {
           </p>
           <div className="token-grid">
             <div>
-              <span className="helper">Case ID</span>
+              <span className="helper">{COMMON_LABELS.caseId}</span>
               <code>{caseNumber}</code>
-              <button type="button" onClick={() => copyText(caseNumber)}>Copy</button>
+              <button type="button" onClick={() => copyText(caseNumber)}>{BUTTON_LABELS.copy}</button>
             </div>
             <div>
               <span className="helper">Draft token</span>
               <code>{newDraftToken}</code>
-              <button type="button" onClick={() => copyText(newDraftToken)}>Copy</button>
+              <button type="button" onClick={() => copyText(newDraftToken)}>{BUTTON_LABELS.copy}</button>
             </div>
           </div>
         </section>
@@ -386,7 +444,7 @@ export default function ConsumerWizardPage() {
 
       {flowMode !== 'form' ? null : !formConfig || !initialValues ? (
         <section className="card">
-          <p>Loading form...</p>
+          <p>{LOADING_TEXT.form}</p>
         </section>
       ) : (
         <MultiStepIntakeForm

@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { listReviewerCases } from '../api/reviewerApi.js';
@@ -5,7 +6,11 @@ import DataTable from '../components/DataTable.jsx';
 import PageCard from '../components/PageCard.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import TablePagination from '../components/TablePagination.jsx';
-import useAsyncData from '../hooks/useAsyncData.js';
+import { REVIEWER_PAGE_TEXT } from '../constants/pageText.js';
+import { FALLBACK_CASE_PRIORITY_LABELS } from '../constants/statusText.js';
+import { REVIEWER_CASE_TABLE_COLUMNS } from '../constants/tableColumns.js';
+import { COMMON_LABELS, EMPTY_STATE_TEXT, FILTER_LABELS, LOADING_TEXT, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
+import { queryKeys } from '../query/queryKeys.js';
 import { formatDate } from '../utils/formatters.js';
 import {
   getCompletionLabel,
@@ -31,8 +36,8 @@ function getCompletenessBadges(caseRow) {
 
 export default function ReviewerCasesPage({
   assignedOnly = false,
-  title = 'Reviewer case queue',
-  description = 'Review submitted adverse event cases and request follow-up.'
+  title = REVIEWER_PAGE_TEXT.cases.title,
+  description = REVIEWER_PAGE_TEXT.cases.description
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -45,10 +50,11 @@ export default function ReviewerCasesPage({
 
   const {
     data: casePage,
-    pending,
-    error
-  } = useAsyncData({
-    load: () => listReviewerCases({
+    error,
+    isFetching
+  } = useQuery({
+    queryKey: queryKeys.reviewer.cases(assignedOnly, filters),
+    queryFn: () => listReviewerCases({
       search: filters.search,
       status: filters.status,
       quickFilter: filters.quickFilter,
@@ -56,10 +62,10 @@ export default function ReviewerCasesPage({
       page: filters.page,
       limit: REVIEWER_CASE_PAGE_SIZE
     }),
-    dependencies: [assignedOnly, filters],
-    initialData: INITIAL_CASE_PAGE,
-    errorMessage: 'Unable to load reviewer cases.'
+    placeholderData: (previousData) => previousData ?? INITIAL_CASE_PAGE
   });
+  const safeCasePage = casePage ?? INITIAL_CASE_PAGE;
+  const errorMessage = error?.response?.data?.message || (error ? 'Unable to load reviewer cases.' : '');
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -85,25 +91,25 @@ export default function ReviewerCasesPage({
   const columns = [
     {
       key: 'casenumber',
-      header: 'Case ID'
+      header: REVIEWER_CASE_TABLE_COLUMNS.caseId
     },
     {
       key: 'status',
-      header: 'Status',
+      header: REVIEWER_CASE_TABLE_COLUMNS.status,
       render: (caseRow) => <StatusBadge>{caseRow.status}</StatusBadge>
     },
     {
       key: 'priority',
-      header: 'Priority',
+      header: REVIEWER_CASE_TABLE_COLUMNS.priority,
       render: (caseRow) => (
-        <StatusBadge value={caseRow.priority || 'Normal'}>
-          {caseRow.priority || 'Normal'}
+        <StatusBadge value={caseRow.priority || FALLBACK_CASE_PRIORITY_LABELS.normal}>
+          {caseRow.priority || FALLBACK_CASE_PRIORITY_LABELS.normal}
         </StatusBadge>
       )
     },
     {
       key: 'missingMinimumValidElements',
-      header: 'Missing minimum elements',
+      header: REVIEWER_CASE_TABLE_COLUMNS.missingMinimumElements,
       render: (caseRow) => (
         caseRow.missingMinimumValidElements?.length
           ? caseRow.missingMinimumValidElements.join(', ')
@@ -112,7 +118,7 @@ export default function ReviewerCasesPage({
     },
     {
       key: 'completeness',
-      header: 'Completeness',
+      header: REVIEWER_CASE_TABLE_COLUMNS.completeness,
       render: (caseRow) => (
         <div className="badge-list">
           {getCompletenessBadges(caseRow).map((badge) => (
@@ -127,32 +133,32 @@ export default function ReviewerCasesPage({
     },
     {
       key: 'assignedReviewer',
-      header: 'Assigned reviewer',
+      header: REVIEWER_CASE_TABLE_COLUMNS.assignedReviewer,
       render: (caseRow) => caseRow.assignedReviewer?.name || 'Unassigned'
     },
     {
       key: 'patientIdentifierSummary',
-      header: 'Patient',
+      header: REVIEWER_CASE_TABLE_COLUMNS.patient,
       render: (caseRow) => caseRow.patientIdentifierSummary || '-'
     },
     {
       key: 'suspectProduct',
-      header: 'Suspect product',
+      header: REVIEWER_CASE_TABLE_COLUMNS.suspectProduct,
       render: (caseRow) => caseRow.suspectProduct || '-'
     },
     {
       key: 'reactionSummary',
-      header: 'Reaction/event',
+      header: REVIEWER_CASE_TABLE_COLUMNS.reactionEvent,
       render: (caseRow) => caseRow.reactionSummary || '-'
     },
     {
       key: 'updatedAt',
-      header: 'Updated',
+      header: REVIEWER_CASE_TABLE_COLUMNS.updated,
       render: (caseRow) => formatDate(caseRow.updatedAt || caseRow.createdAt)
     },
     {
       key: 'open',
-      header: 'Open',
+      header: REVIEWER_CASE_TABLE_COLUMNS.open,
       render: (caseRow) => (
         <Link to={`/reviewer/cases/${caseRow.casenumber}`}>View</Link>
       )
@@ -164,25 +170,25 @@ export default function ReviewerCasesPage({
       <PageCard
         className="table-card"
         description={description}
-        error={error}
-        status={pending ? 'Loading' : `${casePage.total} cases`}
+        error={errorMessage}
+        status={isFetching ? 'Loading' : `${safeCasePage.total} cases`}
         title={title}
       >
         <div className="filter-row">
           <label className="field">
-            Search
+            {COMMON_LABELS.search}
             <input
               name="search"
               onChange={updateFilter}
-              placeholder="Case number or UUID"
+              placeholder={PLACEHOLDER_TEXT.caseNumberOrUuid}
               value={filters.search}
             />
           </label>
 
           <label className="field">
-            Status
+            {COMMON_LABELS.status}
             <select name="status" onChange={updateFilter} value={filters.status}>
-              <option value="">All statuses</option>
+              <option value="">{FILTER_LABELS.allStatuses}</option>
               {REVIEWER_STATUS_OPTIONS.map((status) => (
                 <option key={status} value={status}>
                   {status}
@@ -211,18 +217,18 @@ export default function ReviewerCasesPage({
 
         <DataTable
           columns={columns}
-          emptyMessage="No submitted or reviewable cases found."
+          emptyMessage={EMPTY_STATE_TEXT.reviewerCases}
           getRowKey={(caseRow) => caseRow.id}
-          loadingMessage="Loading cases..."
-          pending={pending}
-          rows={casePage.items}
+          loadingMessage={LOADING_TEXT.cases}
+          pending={isFetching}
+          rows={safeCasePage.items}
         />
 
         <TablePagination
           onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
-          page={casePage.page}
+          page={safeCasePage.page}
           pageSize={REVIEWER_CASE_PAGE_SIZE}
-          totalItems={casePage.total}
+          totalItems={safeCasePage.total}
         />
       </PageCard>
     </div>

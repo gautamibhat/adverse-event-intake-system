@@ -1,18 +1,21 @@
+import { useQuery } from '@tanstack/react-query';
 import { getReviewReports } from '../api/reviewerApi.js';
 import MetricGrid from '../components/MetricGrid.jsx';
 import PageCard from '../components/PageCard.jsx';
-import useAsyncData from '../hooks/useAsyncData.js';
+import { REVIEWER_PAGE_TEXT } from '../constants/pageText.js';
+import { LOADING_TEXT } from '../constants/uiLabels.js';
+import { queryKeys } from '../query/queryKeys.js';
 
 export default function ReviewerReportsPage() {
   const {
     data: reports,
-    pending,
-    error
-  } = useAsyncData({
-    load: getReviewReports,
-    initialData: null,
-    errorMessage: 'Unable to load review reports.'
+    error,
+    isLoading
+  } = useQuery({
+    queryKey: queryKeys.reviewer.reports(),
+    queryFn: getReviewReports
   });
+  const errorMessage = error?.response?.data?.message || (error ? 'Unable to load review reports.' : '');
 
   const cards = [
     { label: 'Cases submitted this week', value: reports?.casesSubmittedThisWeek },
@@ -25,10 +28,10 @@ export default function ReviewerReportsPage() {
 
   return (
     <PageCard
-      description="Simple reviewer metrics for the current week and case pool."
-      error={error}
-      status={pending ? 'Loading' : 'Updated'}
-      title="Review reports"
+      description={REVIEWER_PAGE_TEXT.reports.description}
+      error={errorMessage}
+      status={isLoading ? LOADING_TEXT.default : 'Updated'}
+      title={REVIEWER_PAGE_TEXT.reports.title}
     >
       <MetricGrid
         cards={cards}

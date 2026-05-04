@@ -1,7 +1,12 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { assignCase, getCaseDetails, listCases, listReviewers } from '../api/adminApi.js';
 import TablePagination from '../components/TablePagination.jsx';
+import { ADMIN_PAGE_TEXT } from '../constants/pageText.js';
+import { ADMIN_CASE_TABLE_COLUMNS } from '../constants/tableColumns.js';
+import { BUTTON_LABELS, COMMON_LABELS, EMPTY_STATE_TEXT, FILTER_LABELS, LOADING_TEXT, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
+import { queryKeys } from '../query/queryKeys.js';
 import { formatDate } from '../utils/formatters.js';
 
 const PAGE_SIZE = 10;
@@ -87,37 +92,76 @@ function filtersAreEqual(first, second) {
 }
 
 export default function AdminCasesPage() {
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [casePage, setCasePage] = useState({
+  const [selectedCaseNumber, setSelectedCaseNumber] = useState('');
+  const [filters, setFilters] = useState(() => getFiltersFromSearchParams(searchParams));
+  const [localError, setLocalError] = useState('');
+  const [notice, setNotice] = useState('');
+  const {
+    data: casePage,
+    error: casesError,
+    isFetching: casesFetching
+  } = useQuery({
+    queryKey: queryKeys.admin.cases(filters),
+    queryFn: () => listCases(buildCaseApiFilters(filters)),
+    placeholderData: (previousData) => previousData ?? {
+      items: [],
+      page: 1,
+      limit: PAGE_SIZE,
+      total: 0,
+      totalPages: 1
+    }
+  });
+  const {
+    data: reviewers = [],
+    error: reviewersError,
+    isFetching: reviewersFetching
+  } = useQuery({
+    queryKey: queryKeys.admin.reviewers(),
+    queryFn: listReviewers
+  });
+  const {
+    data: selectedCase,
+    error: selectedCaseError,
+    isFetching: selectedCaseFetching
+  } = useQuery({
+    queryKey: queryKeys.admin.case(selectedCaseNumber),
+    queryFn: () => getCaseDetails(selectedCaseNumber),
+    enabled: Boolean(selectedCaseNumber)
+  });
+  const safeCasePage = casePage ?? {
     items: [],
     page: 1,
     limit: PAGE_SIZE,
     total: 0,
     totalPages: 1
-  });
-  const [reviewers, setReviewers] = useState([]);
-  const [selectedCase, setSelectedCase] = useState(null);
-  const [filters, setFilters] = useState(() => getFiltersFromSearchParams(searchParams));
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  async function loadData(nextFilters = filters) {
-    setPending(true);
-    setError('');
-
-    try {
-      const [caseRows, reviewerRows] = await Promise.all([
-        listCases(buildCaseApiFilters(nextFilters)),
-        listReviewers()
+  };
+  const assignMutation = useMutation({
+    mutationFn: ({ caseNumber, reviewerId }) => assignCase(caseNumber, reviewerId),
+    onSuccess: async (_updatedCase, { caseNumber }) => {
+      setNotice(`Case ${caseNumber} assigned.`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.casesRoot() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.case(caseNumber) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.dashboard() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.reviewer.all })
       ]);
-      setCasePage(caseRows);
-      setReviewers(reviewerRows);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to load cases.');
-    } finally {
-      setPending(false);
+    },
+    onError: (err) => {
+      setLocalError(err.response?.data?.message || 'Unable to assign case.');
     }
-  }
+  });
+  const pending = casesFetching ||
+    reviewersFetching ||
+    selectedCaseFetching ||
+    assignMutation.isPending;
+  const error = localError ||
+    casesError?.response?.data?.message ||
+    reviewersError?.response?.data?.message ||
+    selectedCaseError?.response?.data?.message ||
+    (casesError || reviewersError ? 'Unable to load cases.' : '') ||
+    (selectedCaseError ? 'Unable to load case details.' : '');
 
   useEffect(() => {
     const nextFilters = getFiltersFromSearchParams(searchParams);
@@ -131,10 +175,6 @@ export default function AdminCasesPage() {
     });
   }, [searchParams]);
 
-  useEffect(() => {
-    loadData(filters);
-  }, [filters.assignment, filters.reviewerId, filters.search, filters.status, filters.page]);
-
   function updateFilter(event) {
     const nextFilters = {
       ...filters,
@@ -146,40 +186,19 @@ export default function AdminCasesPage() {
     setSearchParams(buildSearchParamsFromFilters(nextFilters));
   }
 
-  async function handleSelectCase(caseNumber) {
-    setPending(true);
-    setError('');
-
-    try {
-      setSelectedCase(await getCaseDetails(caseNumber));
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to load case details.');
-    } finally {
-      setPending(false);
-    }
+  function handleSelectCase(caseNumber) {
+    setLocalError('');
+    setSelectedCaseNumber(caseNumber);
   }
 
-  async function handleAssign(caseNumber, reviewerId) {
+  function handleAssign(caseNumber, reviewerId) {
     if (!reviewerId) {
       return;
     }
 
-    setPending(true);
-    setError('');
+    setLocalError('');
     setNotice('');
-
-    try {
-      const updatedCase = await assignCase(caseNumber, reviewerId);
-      setNotice(`Case ${caseNumber} assigned.`);
-      setSelectedCase((current) =>
-        current?.casenumber === caseNumber ? updatedCase : current
-      );
-      await loadData(filters);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to assign case.');
-    } finally {
-      setPending(false);
-    }
+    assignMutation.mutate({ caseNumber, reviewerId });
   }
 
   return (
@@ -187,10 +206,10 @@ export default function AdminCasesPage() {
       <section className="card stack table-card">
         <div className="section-heading">
           <div>
-            <h2>Case management</h2>
-            <p className="helper">View submitted cases and assign them to reviewers.</p>
+            <h2>{ADMIN_PAGE_TEXT.cases.title}</h2>
+            <p className="helper">{ADMIN_PAGE_TEXT.cases.description}</p>
           </div>
-          <span className="status-pill">{pending ? 'Loading' : `${casePage.total} cases`}</span>
+          <span className="status-pill">{pending ? LOADING_TEXT.default : `${safeCasePage.total} cases`}</span>
         </div>
 
         {error ? <p className="error">{error}</p> : null}
@@ -198,19 +217,19 @@ export default function AdminCasesPage() {
 
         <div className="filter-row">
           <label className="field">
-            Search
+            {COMMON_LABELS.search}
             <input
               name="search"
               onChange={updateFilter}
-              placeholder="Case ID, status, reviewer"
+              placeholder={PLACEHOLDER_TEXT.caseIdStatusReviewer}
               value={filters.search}
             />
           </label>
 
           <label className="field">
-            Status
+            {COMMON_LABELS.status}
             <select name="status" onChange={updateFilter} value={filters.status}>
-              <option value="">All statuses</option>
+              <option value="">{FILTER_LABELS.allStatuses}</option>
               {STATUS_OPTIONS.map((option) => (
                 <option key={option.queryValue} value={option.queryValue}>
                   {option.label}
@@ -220,18 +239,18 @@ export default function AdminCasesPage() {
           </label>
 
           <label className="field">
-            Assignment
+            {COMMON_LABELS.assignment}
             <select name="assignment" onChange={updateFilter} value={filters.assignment}>
-              <option value="">All assignments</option>
+              <option value="">{FILTER_LABELS.allAssignments}</option>
               <option value="assigned">Assigned</option>
               <option value="unassigned">Unassigned</option>
             </select>
           </label>
 
           <label className="field">
-            Reviewer
+            {ADMIN_CASE_TABLE_COLUMNS.reviewer}
             <select name="reviewerId" onChange={updateFilter} value={filters.reviewerId}>
-              <option value="">All reviewers</option>
+              <option value="">{FILTER_LABELS.allReviewers}</option>
               {reviewers.map((reviewer) => (
                 <option key={reviewer.id} value={reviewer.id}>
                   {reviewer.name}
@@ -245,16 +264,16 @@ export default function AdminCasesPage() {
           <table>
             <thead>
               <tr>
-                <th>Case ID</th>
-                <th>Status</th>
-                <th>Reviewer</th>
-                <th>Updated</th>
-                <th>Assign</th>
-                <th>Details</th>
+                <th>{ADMIN_CASE_TABLE_COLUMNS.caseId}</th>
+                <th>{ADMIN_CASE_TABLE_COLUMNS.status}</th>
+                <th>{ADMIN_CASE_TABLE_COLUMNS.reviewer}</th>
+                <th>{ADMIN_CASE_TABLE_COLUMNS.updated}</th>
+                <th>{ADMIN_CASE_TABLE_COLUMNS.assign}</th>
+                <th>{ADMIN_CASE_TABLE_COLUMNS.details}</th>
               </tr>
             </thead>
             <tbody>
-              {casePage.items.map((caseRow) => (
+              {safeCasePage.items.map((caseRow) => (
                 <tr key={caseRow.casenumber}>
                   <td>{caseRow.casenumber}</td>
                   <td>{caseRow.status}</td>
@@ -276,14 +295,14 @@ export default function AdminCasesPage() {
                   </td>
                   <td>
                     <button onClick={() => handleSelectCase(caseRow.casenumber)} type="button">
-                      View
+                      {BUTTON_LABELS.view}
                     </button>
                   </td>
                 </tr>
               ))}
-              {casePage.items.length ? null : (
+              {safeCasePage.items.length ? null : (
                 <tr>
-                  <td colSpan="6">No cases found.</td>
+                  <td colSpan="6">{EMPTY_STATE_TEXT.cases}</td>
                 </tr>
               )}
             </tbody>
@@ -295,9 +314,9 @@ export default function AdminCasesPage() {
             setFilters(nextFilters);
             setSearchParams(buildSearchParamsFromFilters(nextFilters));
           }}
-          page={casePage.page}
+          page={safeCasePage.page}
           pageSize={PAGE_SIZE}
-          totalItems={casePage.total}
+          totalItems={safeCasePage.total}
         />
       </section>
 
@@ -309,7 +328,7 @@ export default function AdminCasesPage() {
           </div>
           <dl className="detail-grid">
             <div>
-              <dt>Assigned reviewer</dt>
+              <dt>{COMMON_LABELS.assignedReviewer}</dt>
               <dd>{selectedCase.assignedReviewer?.name || 'Unassigned'}</dd>
             </div>
             <div>
@@ -329,7 +348,7 @@ export default function AdminCasesPage() {
               <dd>{selectedCase.drugCount ?? 0}</dd>
             </div>
             <div>
-              <dt>Updated</dt>
+              <dt>{COMMON_LABELS.updated}</dt>
               <dd>{formatDate(selectedCase.updatedAt)}</dd>
             </div>
           </dl>

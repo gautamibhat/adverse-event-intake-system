@@ -1,8 +1,13 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { createUser, listUsers, updateUser } from '../api/adminApi.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import TablePagination from '../components/TablePagination.jsx';
+import { ADMIN_PAGE_TEXT } from '../constants/pageText.js';
+import { ADMIN_USER_TABLE_COLUMNS } from '../constants/tableColumns.js';
+import { BUTTON_LABELS, COMMON_LABELS, EMPTY_STATE_TEXT, FILTER_LABELS, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
+import { queryKeys } from '../query/queryKeys.js';
 import { formatDate } from '../utils/formatters.js';
 
 const INITIAL_FORM = {
@@ -67,18 +72,50 @@ function filtersAreEqual(first, second) {
 }
 
 export default function AdminUsersPage() {
+  const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [users, setUsers] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const [localError, setLocalError] = useState('');
   const [filters, setFilters] = useState(() => getFiltersFromSearchParams(searchParams));
   const [notice, setNotice] = useState('');
   const [page, setPage] = useState(1);
   const [resetTarget, setResetTarget] = useState(null);
   const [resetForm, setResetForm] = useState(INITIAL_RESET_FORM);
   const [confirmAction, setConfirmAction] = useState(null);
+  const {
+    data: users = [],
+    error: usersError,
+    isFetching: usersFetching
+  } = useQuery({
+    queryKey: queryKeys.admin.users(),
+    queryFn: listUsers
+  });
+  const invalidateUsers = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin.users() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin.dashboard() })
+    ]);
+  };
+  const createUserMutation = useMutation({
+    mutationFn: createUser,
+    onSuccess: async () => {
+      setForm(INITIAL_FORM);
+      setNotice('User created. They must change their password on first login.');
+      await invalidateUsers();
+    },
+    onError: (err) => {
+      setLocalError(err.response?.data?.message || 'Unable to create user.');
+    }
+  });
+  const updateUserMutation = useMutation({
+    mutationFn: ({ userId, payload }) => updateUser(userId, payload),
+    onSuccess: invalidateUsers
+  });
+  const pending = usersFetching || createUserMutation.isPending || updateUserMutation.isPending;
+  const error = localError ||
+    usersError?.response?.data?.message ||
+    (usersError ? 'Unable to load users.' : '');
 
   const filteredUsers = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
@@ -100,23 +137,6 @@ export default function AdminUsersPage() {
   }, [currentUser, filters, users]);
 
   const pagedUsers = filteredUsers.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  async function loadUsers() {
-    setPending(true);
-    setError('');
-
-    try {
-      setUsers(await listUsers());
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to load users.');
-    } finally {
-      setPending(false);
-    }
-  }
-
-  useEffect(() => {
-    loadUsers();
-  }, []);
 
   useEffect(() => {
     const nextFilters = getFiltersFromSearchParams(searchParams);
@@ -147,44 +167,29 @@ export default function AdminUsersPage() {
 
   async function handleCreateUser(event) {
     event.preventDefault();
-    setPending(true);
-    setError('');
+    setLocalError('');
     setNotice('');
-
-    try {
-      await createUser({ ...form });
-      setForm(INITIAL_FORM);
-      setNotice('User created. They must change their password on first login.');
-      await loadUsers();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to create user.');
-    } finally {
-      setPending(false);
-    }
+    createUserMutation.mutate({ ...form });
   }
 
   async function handleUpdateUser(userId, payload, successMessage = 'User updated.') {
-    setPending(true);
-    setError('');
+    setLocalError('');
     setNotice('');
 
     try {
-      await updateUser(userId, payload);
+      await updateUserMutation.mutateAsync({ userId, payload });
       setNotice(successMessage);
-      await loadUsers();
       return true;
     } catch (err) {
-      setError(err.response?.data?.message || 'Unable to update user.');
+      setLocalError(err.response?.data?.message || 'Unable to update user.');
       return false;
-    } finally {
-      setPending(false);
     }
   }
 
   function openResetPassword(user) {
     setResetTarget(user);
     setResetForm(INITIAL_RESET_FORM);
-    setError('');
+    setLocalError('');
     setNotice('');
   }
 
@@ -211,12 +216,12 @@ export default function AdminUsersPage() {
     const passwordError = validatePassword(resetForm.password);
 
     if (passwordError) {
-      setError(passwordError);
+      setLocalError(passwordError);
       return;
     }
 
     if (resetForm.password !== resetForm.confirmPassword) {
-      setError('Passwords do not match.');
+      setLocalError('Passwords do not match.');
       return;
     }
 
@@ -232,7 +237,7 @@ export default function AdminUsersPage() {
 
   function openConfirmAction({ user, payload, title, message, successMessage }) {
     setConfirmAction({ user, payload, title, message, successMessage });
-    setError('');
+    setLocalError('');
     setNotice('');
   }
 
@@ -259,19 +264,19 @@ export default function AdminUsersPage() {
   return (
     <div className="stack admin-page-fill">
       <section className="card stack">
-        <h2>Create user</h2>
+        <h2>{ADMIN_PAGE_TEXT.users.createTitle}</h2>
 
         {error ? <p className="error">{error}</p> : null}
         {notice ? <p className="success">{notice}</p> : null}
 
         <form className="admin-form" onSubmit={handleCreateUser}>
           <label className="field">
-            Name
+            {COMMON_LABELS.name}
             <input name="name" onChange={updateField} required value={form.name} />
           </label>
 
           <label className="field">
-            Email
+            {COMMON_LABELS.email}
             <input
               autoComplete="email"
               name="email"
@@ -283,7 +288,7 @@ export default function AdminUsersPage() {
           </label>
 
           <label className="field">
-            Role
+            {COMMON_LABELS.role}
             <select name="role" onChange={updateField} required value={form.role}>
               <option value="reviewer">Reviewer</option>
               <option value="admin">Admin</option>
@@ -304,7 +309,7 @@ export default function AdminUsersPage() {
 
           <div className="actions">
             <button disabled={pending} type="submit">
-              {pending ? 'Saving...' : 'Create user'}
+              {pending ? 'Saving...' : BUTTON_LABELS.createUser}
             </button>
           </div>
         </form>
@@ -312,32 +317,32 @@ export default function AdminUsersPage() {
 
       <section className="card stack table-card">
         <div className="section-heading">
-          <h2>User management</h2>
+          <h2>{ADMIN_PAGE_TEXT.users.managementTitle}</h2>
           <span className="status-pill">{filteredUsers.length} users</span>
         </div>
 
         <div className="filter-row">
           <label className="field">
-            Search
+            {COMMON_LABELS.search}
             <input
               name="search"
               onChange={updateFilter}
-              placeholder="Name or email"
+              placeholder={PLACEHOLDER_TEXT.nameOrEmail}
               value={filters.search}
             />
           </label>
           <label className="field">
-            Role
+            {COMMON_LABELS.role}
             <select name="role" onChange={updateFilter} value={filters.role}>
-              <option value="">All roles</option>
+              <option value="">{FILTER_LABELS.allRoles}</option>
               <option value="admin">Admin</option>
               <option value="reviewer">Reviewer</option>
             </select>
           </label>
           <label className="field">
-            Status
+            {COMMON_LABELS.status}
             <select name="status" onChange={updateFilter} value={filters.status}>
-              <option value="">All statuses</option>
+              <option value="">{FILTER_LABELS.allStatuses}</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
             </select>
@@ -348,13 +353,13 @@ export default function AdminUsersPage() {
           <table>
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Password</th>
-                <th>Created</th>
-                <th>Actions</th>
+                <th>{ADMIN_USER_TABLE_COLUMNS.name}</th>
+                <th>{ADMIN_USER_TABLE_COLUMNS.email}</th>
+                <th>{ADMIN_USER_TABLE_COLUMNS.role}</th>
+                <th>{ADMIN_USER_TABLE_COLUMNS.status}</th>
+                <th>{ADMIN_USER_TABLE_COLUMNS.password}</th>
+                <th>{ADMIN_USER_TABLE_COLUMNS.created}</th>
+                <th>{ADMIN_USER_TABLE_COLUMNS.actions}</th>
               </tr>
             </thead>
             <tbody>
@@ -413,7 +418,7 @@ export default function AdminUsersPage() {
                         {user.active ? 'Deactivate' : 'Reactivate'}
                       </button>
                       <button disabled={pending} onClick={() => openResetPassword(user)} type="button">
-                        Reset password
+                        {BUTTON_LABELS.resetPassword}
                       </button>
                       <button
                         disabled={pending || user.mustChangePassword}
@@ -436,7 +441,7 @@ export default function AdminUsersPage() {
               ))}
               {pagedUsers.length ? null : (
                 <tr>
-                  <td colSpan="7">No users found.</td>
+                  <td colSpan="7">{EMPTY_STATE_TEXT.users}</td>
                 </tr>
               )}
             </tbody>
@@ -503,10 +508,10 @@ export default function AdminUsersPage() {
 
               <div className="actions">
                 <button disabled={pending} type="button" onClick={closeResetPassword}>
-                  Cancel
+                  {BUTTON_LABELS.cancel}
                 </button>
                 <button disabled={pending} type="submit">
-                  {pending ? 'Saving...' : 'Reset password'}
+                  {pending ? 'Saving...' : BUTTON_LABELS.resetPassword}
                 </button>
               </div>
             </form>
@@ -527,10 +532,10 @@ export default function AdminUsersPage() {
 
               <div className="actions">
                 <button disabled={pending} type="button" onClick={closeConfirmAction}>
-                  Cancel
+                  {BUTTON_LABELS.cancel}
                 </button>
                 <button disabled={pending} type="button" onClick={handleConfirmAction}>
-                  {pending ? 'Saving...' : 'Confirm'}
+                  {pending ? 'Saving...' : BUTTON_LABELS.confirm}
                 </button>
               </div>
             </div>

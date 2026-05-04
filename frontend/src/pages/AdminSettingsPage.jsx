@@ -1,5 +1,9 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { getSettings, updateSettings } from '../api/adminApi.js';
+import { ADMIN_PAGE_TEXT } from '../constants/pageText.js';
+import { BUTTON_LABELS, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
+import { queryKeys } from '../query/queryKeys.js';
 
 const EMPTY_FORM = {
   session: {
@@ -70,28 +74,45 @@ function ToggleField({ checked, disabled = false, label, name, onChange }) {
 }
 
 export default function AdminSettingsPage() {
-  const [settings, setSettings] = useState(null);
+  const queryClient = useQueryClient();
   const [form, setForm] = useState(EMPTY_FORM);
   const [editing, setEditing] = useState(false);
-  const [error, setError] = useState('');
+  const [localError, setLocalError] = useState('');
   const [notice, setNotice] = useState('');
-  const [pending, setPending] = useState(false);
-
-  async function loadSettings() {
-    setError('');
-
-    try {
-      const nextSettings = await getSettings();
-      setSettings(nextSettings);
-      setForm(toForm(nextSettings));
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to load settings.');
+  const {
+    data: settings,
+    error: settingsError,
+    isFetching: settingsFetching
+  } = useQuery({
+    queryKey: queryKeys.admin.settings(),
+    queryFn: getSettings
+  });
+  const updateSettingsMutation = useMutation({
+    mutationFn: updateSettings,
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(queryKeys.admin.settings(), updated);
+      setForm(toForm(updated));
+      setEditing(false);
+      setNotice('Settings saved.');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.settings() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.dashboard() })
+      ]);
+    },
+    onError: (err) => {
+      setLocalError(err.response?.data?.message || 'Unable to save settings.');
     }
-  }
+  });
+  const pending = settingsFetching || updateSettingsMutation.isPending;
+  const error = localError ||
+    settingsError?.response?.data?.message ||
+    (settingsError ? 'Unable to load settings.' : '');
 
   useEffect(() => {
-    loadSettings();
-  }, []);
+    if (settings && !editing) {
+      setForm(toForm(settings));
+    }
+  }, [editing, settings]);
 
   function updateNumber(section, field) {
     return (event) => {
@@ -143,39 +164,28 @@ export default function AdminSettingsPage() {
     const validationError = validateForm();
 
     if (validationError) {
-      setError(validationError);
+      setLocalError(validationError);
       return;
     }
 
-    setPending(true);
-    setError('');
+    setLocalError('');
     setNotice('');
 
-    try {
-      const updated = await updateSettings({
-        session: form.session,
-        passwordPolicy: form.passwordPolicy,
-        draft: {
-          expiryDays: form.draft.expiryDays === '' ? null : form.draft.expiryDays,
-          tokenRequired: true,
-          guestCanEditSubmittedCases: false
-        }
-      });
-      setSettings(updated);
-      setForm(toForm(updated));
-      setEditing(false);
-      setNotice('Settings saved.');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to save settings.');
-    } finally {
-      setPending(false);
-    }
+    updateSettingsMutation.mutate({
+      session: form.session,
+      passwordPolicy: form.passwordPolicy,
+      draft: {
+        expiryDays: form.draft.expiryDays === '' ? null : form.draft.expiryDays,
+        tokenRequired: true,
+        guestCanEditSubmittedCases: false
+      }
+    });
   }
 
   function handleCancel() {
     setForm(toForm(settings));
     setEditing(false);
-    setError('');
+    setLocalError('');
   }
 
   const draftExpiryConfigured = Boolean(form.draft.expiryDays);
@@ -185,24 +195,24 @@ export default function AdminSettingsPage() {
       <section className="card stack">
         <div className="section-heading">
           <div>
-            <h2>Settings</h2>
+            <h2>{ADMIN_PAGE_TEXT.settings.title}</h2>
             <p className="helper">
-              Manage security, password, session, and draft settings for AE Assist.
+              {ADMIN_PAGE_TEXT.settings.description}
             </p>
           </div>
           <div className="actions">
             {editing ? (
               <>
                 <button disabled={pending} onClick={handleCancel} type="button">
-                  Cancel
+                  {BUTTON_LABELS.cancel}
                 </button>
                 <button disabled={pending} type="submit">
-                  {pending ? 'Saving...' : 'Save settings'}
+                  {pending ? 'Saving...' : BUTTON_LABELS.saveSettings}
                 </button>
               </>
             ) : (
               <button onClick={() => setEditing(true)} type="button">
-                Edit settings
+                {BUTTON_LABELS.editSettings}
               </button>
             )}
           </div>
@@ -333,7 +343,7 @@ export default function AdminSettingsPage() {
               min="1"
               max="365"
               onChange={updateNumber('draft', 'expiryDays')}
-              placeholder="Not configured"
+              placeholder={PLACEHOLDER_TEXT.notConfigured}
               type="number"
               value={form.draft.expiryDays}
             />

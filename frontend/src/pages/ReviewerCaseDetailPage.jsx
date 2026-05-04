@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -9,6 +10,11 @@ import {
   updateReviewerReview
 } from '../api/reviewerApi.js';
 import DetailGrid, { DetailSection as Section } from '../components/DetailGrid.jsx';
+import { REVIEWER_PAGE_TEXT } from '../constants/pageText.js';
+import { FALLBACK_CASE_PRIORITY_LABELS } from '../constants/statusText.js';
+import { ATTACHMENT_TABLE_COLUMNS, AUDIT_LOG_TABLE_COLUMNS } from '../constants/tableColumns.js';
+import { BUTTON_LABELS, COMMON_LABELS } from '../constants/uiLabels.js';
+import { queryKeys } from '../query/queryKeys.js';
 import { formatFileSize, formatDate } from '../utils/formatters.js';
 
 const REVIEW_OUTCOMES = [
@@ -30,17 +36,86 @@ function getSuspectDrugs(caseDetail) {
 
 export default function ReviewerCaseDetailPage() {
   const { id } = useParams();
+  const queryClient = useQueryClient();
 
-  const [caseDetail, setCaseDetail] = useState(null);
   const [followUpText, setFollowUpText] = useState('');
   const [reviewForm, setReviewForm] = useState({
     reviewerNotes: '',
     reviewOutcome: ''
   });
   const [downloadingAttachmentId, setDownloadingAttachmentId] = useState('');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const [localError, setLocalError] = useState('');
   const [notice, setNotice] = useState('');
+  const {
+    data: caseDetail,
+    error,
+    isFetching,
+    isLoading
+  } = useQuery({
+    queryKey: queryKeys.reviewer.case(id),
+    queryFn: () => getReviewerCase(id)
+  });
+  const errorMessage = localError ||
+    error?.response?.data?.message ||
+    (error ? 'Unable to load case details.' : '');
+
+  const invalidateReviewerCaseData = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.reviewer.case(id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.reviewer.casesRoot() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.reviewer.dashboard() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.reviewer.followUpsRoot() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.reviewer.readyForMappingRoot() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.reviewer.reports() })
+    ]);
+  }, [id, queryClient]);
+
+  const followUpMutation = useMutation({
+    mutationFn: (payload) => createFollowUpRequest(id, payload),
+    onSuccess: async () => {
+      setFollowUpText('');
+      setNotice('Follow-up request created.');
+      await invalidateReviewerCaseData();
+    },
+    onError: (err) => {
+      setLocalError(err.response?.data?.message || 'Unable to create follow-up request.');
+    }
+  });
+  const reviewMutation = useMutation({
+    mutationFn: (payload) => updateReviewerReview(id, payload),
+    onSuccess: async () => {
+      setNotice('Review details saved.');
+      await invalidateReviewerCaseData();
+    },
+    onError: (err) => {
+      setLocalError(err.response?.data?.message || 'Unable to save review details.');
+    }
+  });
+  const assignMutation = useMutation({
+    mutationFn: () => assignCaseToMe(id),
+    onSuccess: async () => {
+      setNotice('Case assigned to you.');
+      await invalidateReviewerCaseData();
+    },
+    onError: (err) => {
+      setLocalError(err.response?.data?.message || 'Unable to assign case.');
+    }
+  });
+  const unassignMutation = useMutation({
+    mutationFn: () => unassignCase(id),
+    onSuccess: async () => {
+      setNotice('Case unassigned.');
+      await invalidateReviewerCaseData();
+    },
+    onError: (err) => {
+      setLocalError(err.response?.data?.message || 'Unable to unassign case.');
+    }
+  });
+  const pending = isFetching ||
+    followUpMutation.isPending ||
+    reviewMutation.isPending ||
+    assignMutation.isPending ||
+    unassignMutation.isPending;
 
   const checklist = useMemo(() => {
     const minimumChecklist = caseDetail?.minimumValidChecklist || [];
@@ -55,28 +130,14 @@ export default function ReviewerCaseDetailPage() {
       ];
   }, [caseDetail]);
 
-  const loadCase = useCallback(async () => {
-    setPending(true);
-    setError('');
-
-    try {
-      const data = await getReviewerCase(id);
-
-      setCaseDetail(data);
-      setReviewForm({
-        reviewerNotes: data.reviewerReview?.reviewerNotes || '',
-        reviewOutcome: data.reviewerReview?.reviewOutcome || ''
-      });
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to load case details.');
-    } finally {
-      setPending(false);
-    }
-  }, [id]);
-
   useEffect(() => {
-    loadCase();
-  }, [loadCase]);
+    if (caseDetail) {
+      setReviewForm({
+        reviewerNotes: caseDetail.reviewerReview?.reviewerNotes || '',
+        reviewOutcome: caseDetail.reviewerReview?.reviewOutcome || ''
+      });
+    }
+  }, [caseDetail]);
 
   async function submitFollowUp(event) {
     event.preventDefault();
@@ -87,79 +148,38 @@ export default function ReviewerCaseDetailPage() {
       .filter(Boolean);
 
     if (!questions.length) {
-      setError('At least one follow-up question is required.');
+      setLocalError('At least one follow-up question is required.');
       return;
     }
 
-    setPending(true);
-    setError('');
+    setLocalError('');
     setNotice('');
-
-    try {
-      await createFollowUpRequest(id, { questions });
-      setFollowUpText('');
-      setNotice('Follow-up request created.');
-      await loadCase();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to create follow-up request.');
-    } finally {
-      setPending(false);
-    }
+    followUpMutation.mutate({ questions });
   }
 
   async function submitReview(event) {
     event.preventDefault();
 
-    setPending(true);
-    setError('');
+    setLocalError('');
     setNotice('');
-
-    try {
-      await updateReviewerReview(id, reviewForm);
-      setNotice('Review details saved.');
-      await loadCase();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to save review details.');
-    } finally {
-      setPending(false);
-    }
+    reviewMutation.mutate(reviewForm);
   }
 
-  async function handleAssignToMe() {
-    setPending(true);
-    setError('');
+  function handleAssignToMe() {
+    setLocalError('');
     setNotice('');
-
-    try {
-      await assignCaseToMe(id);
-      setNotice('Case assigned to you.');
-      await loadCase();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to assign case.');
-    } finally {
-      setPending(false);
-    }
+    assignMutation.mutate();
   }
 
-  async function handleUnassign() {
-    setPending(true);
-    setError('');
+  function handleUnassign() {
+    setLocalError('');
     setNotice('');
-
-    try {
-      await unassignCase(id);
-      setNotice('Case unassigned.');
-      await loadCase();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to unassign case.');
-    } finally {
-      setPending(false);
-    }
+    unassignMutation.mutate();
   }
 
   async function handleDownloadAttachment(attachment) {
     setDownloadingAttachmentId(attachment.id);
-    setError('');
+    setLocalError('');
 
     try {
       const { blob, fileName } = await downloadReviewerAttachment(
@@ -179,16 +199,16 @@ export default function ReviewerCaseDetailPage() {
 
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err.response?.data?.message || 'Unable to download attachment.');
+      setLocalError(err.response?.data?.message || 'Unable to download attachment.');
     } finally {
       setDownloadingAttachmentId('');
     }
   }
 
-  if (!caseDetail && pending) {
+  if (!caseDetail && isLoading) {
     return (
       <section className="card">
-        <p>Loading case...</p>
+        <p>{REVIEWER_PAGE_TEXT.caseDetail.loading}</p>
       </section>
     );
   }
@@ -196,17 +216,17 @@ export default function ReviewerCaseDetailPage() {
   if (!caseDetail) {
     return (
       <section className="card stack">
-        <Link to="/reviewer/cases">Back to reviewer queue</Link>
-        {error ? <p className="error">{error}</p> : <p>Case not found.</p>}
+        <Link to="/reviewer/cases">{REVIEWER_PAGE_TEXT.caseDetail.backToQueue}</Link>
+        {errorMessage ? <p className="error">{errorMessage}</p> : <p>{REVIEWER_PAGE_TEXT.caseDetail.notFound}</p>}
       </section>
     );
   }
 
   return (
     <div className="stack reviewer-detail-page">
-      <Link to="/reviewer/cases">Back to reviewer queue</Link>
+      <Link to="/reviewer/cases">{REVIEWER_PAGE_TEXT.caseDetail.backToQueue}</Link>
 
-      {error ? <p className="error">{error}</p> : null}
+      {errorMessage ? <p className="error">{errorMessage}</p> : null}
       {notice ? <p className="success">{notice}</p> : null}
 
       <section className="card stack">
@@ -214,7 +234,7 @@ export default function ReviewerCaseDetailPage() {
           <div>
             <h2>{caseDetail.casenumber}</h2>
             <p className="helper">
-              Created {formatDate(caseDetail.createdAt)} | Updated{' '}
+              {COMMON_LABELS.created} {formatDate(caseDetail.createdAt)} | {COMMON_LABELS.updated}{' '}
               {formatDate(caseDetail.updatedAt)}
             </p>
           </div>
@@ -222,7 +242,7 @@ export default function ReviewerCaseDetailPage() {
           <div className="badge-list">
             <span className="status-pill">{caseDetail.status}</span>
             <span className="status-pill warning">
-              {caseDetail.priority || 'Normal'} priority
+              {caseDetail.priority || FALLBACK_CASE_PRIORITY_LABELS.normal} priority
             </span>
           </div>
         </div>
@@ -230,10 +250,10 @@ export default function ReviewerCaseDetailPage() {
         <DetailGrid
           items={[
             { label: 'Patient summary', value: caseDetail.patientIdentifierSummary },
-            { label: 'Suspect product', value: caseDetail.suspectProduct },
-            { label: 'Reaction/event', value: caseDetail.reactionSummary },
+            { label: COMMON_LABELS.suspectProduct, value: caseDetail.suspectProduct },
+            { label: COMMON_LABELS.reactionEvent, value: caseDetail.reactionSummary },
             {
-              label: 'Assigned reviewer',
+              label: COMMON_LABELS.assignedReviewer,
               value: caseDetail.assignedReviewer?.name || 'Unassigned'
             },
             {
@@ -255,12 +275,12 @@ export default function ReviewerCaseDetailPage() {
             onClick={handleUnassign}
             type="button"
           >
-            Unassign
+            {BUTTON_LABELS.unassign}
           </button>
         </div>
       </section>
 
-      <Section title="Completeness checklist">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.completenessChecklist}>
         <ul className="reviewer-checklist">
           {checklist.map((item) => (
             <li key={item.label}>
@@ -294,7 +314,7 @@ export default function ReviewerCaseDetailPage() {
         ) : null}
       </Section>
 
-      <Section title="Patient">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.patient}>
         <DetailGrid
           items={[
             { label: 'Initials', value: caseDetail.patient?.patientinitial },
@@ -317,14 +337,14 @@ export default function ReviewerCaseDetailPage() {
         />
       </Section>
 
-      <Section title="Reporter / primary source">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.reporter}>
         {caseDetail.primarysource?.length ? (
           caseDetail.primarysource.map((source, index) => (
             <DetailGrid
               key={`${source.reporteremail || source.reporterfamilyname || 'reporter'}-${index}`}
               items={[
                 {
-                  label: 'Name',
+                  label: COMMON_LABELS.name,
                   value: [source.reportergivename, source.reporterfamilyname]
                     .filter(Boolean)
                     .join(' ')
@@ -341,7 +361,7 @@ export default function ReviewerCaseDetailPage() {
         )}
       </Section>
 
-      <Section title="Suspect product">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.suspectProduct}>
         {getSuspectDrugs(caseDetail).length ? (
           getSuspectDrugs(caseDetail).map((drug, index) => (
             <DetailGrid
@@ -360,7 +380,7 @@ export default function ReviewerCaseDetailPage() {
         )}
       </Section>
 
-      <Section title="Reaction / death">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.reactionDeath}>
         {caseDetail.reaction?.length ? (
           caseDetail.reaction.map((reaction, index) => (
             <DetailGrid
@@ -404,7 +424,7 @@ export default function ReviewerCaseDetailPage() {
         />
       </Section>
 
-      <Section title="Seriousness">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.seriousness}>
         <DetailGrid
           items={[
             { label: 'Serious', value: caseDetail.safetyreport?.serious },
@@ -427,19 +447,19 @@ export default function ReviewerCaseDetailPage() {
         />
       </Section>
 
-      <Section title="Attachments">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.attachments}>
         {caseDetail.attachments?.length ? (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>File</th>
-                  <th>Type</th>
-                  <th>Size</th>
-                  <th>Category</th>
-                  <th>Description</th>
-                  <th>Uploaded</th>
-                  <th>Download</th>
+                  <th>{ATTACHMENT_TABLE_COLUMNS.file}</th>
+                  <th>{ATTACHMENT_TABLE_COLUMNS.type}</th>
+                  <th>{ATTACHMENT_TABLE_COLUMNS.size}</th>
+                  <th>{ATTACHMENT_TABLE_COLUMNS.category}</th>
+                  <th>{COMMON_LABELS.description}</th>
+                  <th>{COMMON_LABELS.uploaded}</th>
+                  <th>{COMMON_LABELS.download}</th>
                 </tr>
               </thead>
 
@@ -460,7 +480,7 @@ export default function ReviewerCaseDetailPage() {
                       >
                         {downloadingAttachmentId === attachment.id
                           ? 'Downloading...'
-                          : 'Download'}
+                          : BUTTON_LABELS.download}
                       </button>
                     </td>
                   </tr>
@@ -473,7 +493,7 @@ export default function ReviewerCaseDetailPage() {
         )}
       </Section>
 
-      <Section title="Consent">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.consent}>
         <DetailGrid
           items={[
             { label: 'Consent obtained', value: caseDetail.consent?.consentObtained },
@@ -489,10 +509,10 @@ export default function ReviewerCaseDetailPage() {
         />
       </Section>
 
-      <Section title="Follow-up requests">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.followUps}>
         <form className="stack" onSubmit={submitFollowUp}>
           <label className="field">
-            Questions
+            {COMMON_LABELS.questions}
             <textarea
               onChange={(event) => setFollowUpText(event.target.value)}
               placeholder="Enter one question per line"
@@ -524,7 +544,7 @@ export default function ReviewerCaseDetailPage() {
         )}
       </Section>
 
-      <Section title="Reviewer notes / action">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.reviewerAction}>
         <form className="stack" onSubmit={submitReview}>
           <label className="field">
             Review outcome
@@ -571,15 +591,15 @@ export default function ReviewerCaseDetailPage() {
         </form>
       </Section>
 
-      <Section title="Audit trail">
+      <Section title={REVIEWER_PAGE_TEXT.caseDetail.auditTrail}>
         {caseDetail.auditTrail?.length ? (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>When</th>
-                  <th>Action</th>
-                  <th>Actor</th>
+                  <th>{COMMON_LABELS.when}</th>
+                  <th>{AUDIT_LOG_TABLE_COLUMNS.action}</th>
+                  <th>{AUDIT_LOG_TABLE_COLUMNS.actor}</th>
                 </tr>
               </thead>
 

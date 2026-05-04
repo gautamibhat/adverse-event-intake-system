@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { FORM_FALLBACK_LABELS, FORM_HELPER_TEXT, FORM_STATIC_LABELS, FORM_STATUS_MESSAGES, FORM_VALIDATION_MESSAGES } from '../constants/formText.js';
+import { ATTACHMENT_TABLE_COLUMNS } from '../constants/tableColumns.js';
+import { BUTTON_LABELS, COMMON_LABELS, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
 import { formatFileSize } from '../utils/formatters.js';
 
 function parsePathSegment(rawPart) {
@@ -226,7 +229,7 @@ function FieldRenderer({ field, values, onChange }) {
         <span>{field.label}</span>
 
         <select value={value} onChange={handleChange}>
-          <option value="">Select</option>
+          <option value="">{FORM_FALLBACK_LABELS.select}</option>
 
           {(field.options || []).map((option) => {
             const optionValue =
@@ -338,17 +341,17 @@ function AttachmentStep({
 
   async function handleUpload() {
     if (!selectedFiles.length) {
-      setError('Select at least one file to upload.');
+      setError(FORM_VALIDATION_MESSAGES.selectFileToUpload);
       return;
     }
 
     setUploading(true);
     setError('');
-    setStatus('Saving draft before upload...');
+    setStatus(FORM_STATUS_MESSAGES.savingDraftBeforeUpload);
 
     try {
       const draft = await onEnsureDraft(values);
-      setStatus('Uploading attachments...');
+      setStatus(FORM_STATUS_MESSAGES.uploadingAttachments);
       const uploadedAttachments = await onUploadAttachments(
         draft.caseNumber,
         draft.draftToken,
@@ -359,7 +362,7 @@ function AttachmentStep({
       onAttachmentsChange(uploadedAttachments);
       setSelectedFiles([]);
       setMetadata({ description: '', category: 'supporting_document' });
-      setStatus('Attachment upload complete.');
+      setStatus(FORM_STATUS_MESSAGES.attachmentUploadComplete);
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to upload attachment.');
       setStatus('');
@@ -370,18 +373,18 @@ function AttachmentStep({
 
   async function handleDelete(attachmentId) {
     if (!caseNumber || !draftToken) {
-      setError('Save or retrieve the draft before removing attachments.');
+      setError(FORM_VALIDATION_MESSAGES.saveBeforeRemovingAttachments);
       return;
     }
 
     setUploading(true);
     setError('');
-    setStatus('Removing attachment...');
+    setStatus(FORM_STATUS_MESSAGES.removingAttachment);
 
     try {
       const nextAttachments = await onDeleteAttachment(caseNumber, draftToken, attachmentId);
       onAttachmentsChange(nextAttachments);
-      setStatus('Attachment removed.');
+      setStatus(FORM_STATUS_MESSAGES.attachmentRemoved);
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to remove attachment.');
       setStatus('');
@@ -394,8 +397,8 @@ function AttachmentStep({
     <section className="card stack">
       <div className="step-header">
         <p>Optional</p>
-        <h3>Supporting Documents</h3>
-        <p className="helper">Optional: upload prescriptions, lab reports, photos, or other relevant documents.</p>
+        <h3>{FORM_STATIC_LABELS.supportingDocuments}</h3>
+        <p className="helper">{FORM_HELPER_TEXT.supportingDocuments}</p>
       </div>
 
       {error ? <p className="error">{error}</p> : null}
@@ -403,7 +406,7 @@ function AttachmentStep({
 
       <div className="form-grid">
         <label className="field">
-          Files
+          {ATTACHMENT_TABLE_COLUMNS.file}
           <input
             accept=".pdf,.jpg,.jpeg,.png"
             disabled={pending || uploading}
@@ -414,7 +417,7 @@ function AttachmentStep({
         </label>
 
         <label className="field">
-          Category
+          {COMMON_LABELS.category}
           <select
             disabled={pending || uploading}
             onChange={(event) => setMetadata((current) => ({ ...current, category: event.target.value }))}
@@ -434,7 +437,7 @@ function AttachmentStep({
             disabled={pending || uploading}
             maxLength="500"
             onChange={(event) => setMetadata((current) => ({ ...current, description: event.target.value }))}
-            placeholder="Optional short description"
+            placeholder={PLACEHOLDER_TEXT.optionalShortDescription}
             value={metadata.description}
           />
         </label>
@@ -465,12 +468,12 @@ function AttachmentStep({
         <table>
           <thead>
             <tr>
-              <th>File</th>
-              <th>Type</th>
-              <th>Size</th>
-              <th>Category</th>
-              <th>Status</th>
-              <th>Remove</th>
+              <th>{ATTACHMENT_TABLE_COLUMNS.file}</th>
+              <th>{ATTACHMENT_TABLE_COLUMNS.type}</th>
+              <th>{ATTACHMENT_TABLE_COLUMNS.size}</th>
+              <th>{ATTACHMENT_TABLE_COLUMNS.category}</th>
+              <th>{ATTACHMENT_TABLE_COLUMNS.status}</th>
+              <th>{ATTACHMENT_TABLE_COLUMNS.remove}</th>
             </tr>
           </thead>
           <tbody>
@@ -480,7 +483,7 @@ function AttachmentStep({
                 <td>{attachment.mimeType || attachment.fileType || '-'}</td>
                 <td>{formatFileSize(attachment.sizeBytes)}</td>
                 <td>{attachment.category || '-'}</td>
-                <td>Uploaded</td>
+                <td>{FORM_STATIC_LABELS.uploaded}</td>
                 <td>
                   <button
                     disabled={pending || uploading}
@@ -834,7 +837,7 @@ export default function MultiStepIntakeForm({
           onClick={goBack}
           disabled={pending || isFirstStep}
         >
-          Back
+          {BUTTON_LABELS.back}
         </button>
 
         <button
@@ -842,7 +845,7 @@ export default function MultiStepIntakeForm({
           onClick={() => onSaveDraft(values)}
           disabled={pending || caseStatus === submittedStatus}
         >
-          Save draft
+          {BUTTON_LABELS.saveDraft}
         </button>
 
         {!isAttachmentStep ? (
@@ -851,7 +854,7 @@ export default function MultiStepIntakeForm({
             onClick={goNext}
             disabled={pending}
           >
-            {isLastDataStep ? 'Add attachments' : 'Next'}
+            {isLastDataStep ? BUTTON_LABELS.addAttachments : BUTTON_LABELS.next}
           </button>
         ) : null}
 
@@ -860,7 +863,7 @@ export default function MultiStepIntakeForm({
             type="submit"
             disabled={pending || caseStatus === submittedStatus}
           >
-            Submit case
+            {BUTTON_LABELS.submitCase}
           </button>
         ) : null}
       </section>

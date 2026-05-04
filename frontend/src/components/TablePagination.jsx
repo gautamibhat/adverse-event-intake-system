@@ -1,3 +1,5 @@
+import { BUTTON_LABELS } from '../constants/uiLabels.js';
+
 export default function TablePagination({
   page,
   pageSize,
@@ -21,7 +23,7 @@ export default function TablePagination({
           type="button"
           className="rounded-md border px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Previous
+          {BUTTON_LABELS.previous}
         </button>
 
         <span className="whitespace-nowrap text-sm">
@@ -34,7 +36,7 @@ export default function TablePagination({
           type="button"
           className="rounded-md border px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Next
+          {BUTTON_LABELS.next}
         </button>
       </div>
     </div>

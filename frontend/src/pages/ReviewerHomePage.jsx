@@ -1,10 +1,15 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { getReviewerDashboard } from '../api/reviewerApi.js';
 import DataTable from '../components/DataTable.jsx';
 import MetricGrid from '../components/MetricGrid.jsx';
 import PageCard from '../components/PageCard.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
-import useAsyncData from '../hooks/useAsyncData.js';
+import { REVIEWER_PAGE_TEXT } from '../constants/pageText.js';
+import { REVIEWER_CASE_TABLE_COLUMNS } from '../constants/tableColumns.js';
+import { BUTTON_LABELS, EMPTY_STATE_TEXT, LOADING_TEXT } from '../constants/uiLabels.js';
+import { FALLBACK_CASE_PRIORITY_LABELS } from '../constants/statusText.js';
+import { queryKeys } from '../query/queryKeys.js';
 import { formatDate } from '../utils/formatters.js';
 
 const getMetricCards = (counts = {}) => [
@@ -43,30 +48,30 @@ const getMetricCards = (counts = {}) => [
 const recentCaseColumns = [
   {
     key: 'casenumber',
-    header: 'Case ID'
+    header: REVIEWER_CASE_TABLE_COLUMNS.caseId
   },
   {
     key: 'status',
-    header: 'Status',
+    header: REVIEWER_CASE_TABLE_COLUMNS.status,
     render: (caseRow) => <StatusBadge>{caseRow.status}</StatusBadge>
   },
   {
     key: 'priority',
-    header: 'Priority',
+    header: REVIEWER_CASE_TABLE_COLUMNS.priority,
     render: (caseRow) => (
-      <StatusBadge value={caseRow.priority || 'Normal'}>
-        {caseRow.priority || 'Normal'}
+      <StatusBadge value={caseRow.priority || FALLBACK_CASE_PRIORITY_LABELS.normal}>
+        {caseRow.priority || FALLBACK_CASE_PRIORITY_LABELS.normal}
       </StatusBadge>
     )
   },
   {
     key: 'updatedAt',
-    header: 'Updated',
+    header: REVIEWER_CASE_TABLE_COLUMNS.updated,
     render: (caseRow) => formatDate(caseRow.updatedAt)
   },
   {
     key: 'open',
-    header: 'Open',
+    header: REVIEWER_CASE_TABLE_COLUMNS.open,
     render: (caseRow) => (
       <Link
         to={`/reviewer/cases/${caseRow.casenumber}`}
@@ -81,13 +86,13 @@ const recentCaseColumns = [
 export default function ReviewerHomePage() {
   const {
     data: dashboard,
-    pending,
-    error
-  } = useAsyncData({
-    load: getReviewerDashboard,
-    initialData: null,
-    errorMessage: 'Unable to load reviewer dashboard.'
+    error,
+    isLoading
+  } = useQuery({
+    queryKey: queryKeys.reviewer.dashboard(),
+    queryFn: getReviewerDashboard
   });
+  const errorMessage = error?.response?.data?.message || (error ? 'Unable to load reviewer dashboard.' : '');
 
   const counts = dashboard?.counts || {};
   const recentCases = dashboard?.recentCases || [];
@@ -95,22 +100,22 @@ export default function ReviewerHomePage() {
   return (
     <div className="space-y-6">
       <PageCard
-        title="Reviewer dashboard"
-        description="Triage submitted cases and monitor review work."
-        status={pending ? 'Loading' : 'Live queue'}
-        error={error}
+        title={REVIEWER_PAGE_TEXT.dashboard.title}
+        description={REVIEWER_PAGE_TEXT.dashboard.description}
+        status={isLoading ? LOADING_TEXT.default : 'Live queue'}
+        error={errorMessage}
       >
         <MetricGrid cards={getMetricCards(counts)} />
       </PageCard>
 
       <PageCard
-        title="Recently updated cases"
+        title={REVIEWER_PAGE_TEXT.dashboard.recentCasesTitle}
         action={
           <Link
             to="/reviewer/cases"
             className="inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium"
           >
-            View all
+            {BUTTON_LABELS.viewAll}
           </Link>
         }
       >
@@ -118,9 +123,9 @@ export default function ReviewerHomePage() {
           <DataTable
             columns={recentCaseColumns}
             rows={recentCases}
-            pending={pending}
-            emptyMessage="No reviewable cases found."
-            loadingMessage="Loading cases..."
+            pending={isLoading}
+            emptyMessage={EMPTY_STATE_TEXT.reviewableCases}
+            loadingMessage={LOADING_TEXT.cases}
             getRowKey={(caseRow) => caseRow.id}
           />
          

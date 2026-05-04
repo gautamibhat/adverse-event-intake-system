@@ -1,5 +1,4 @@
 import { NavLink } from 'react-router-dom';
-import { useState } from 'react';
 
 function IconChevronLeft({ className = 'h-4 w-4' }) {
   return (
@@ -18,8 +17,6 @@ function IconChevronRight({ className = 'h-4 w-4' }) {
 }
 
 export default function Sidebar({ navigation = [] }) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-
   return (
 
     <aside className="fixed left-0 top-14 h-[calc(100vh-3.5rem)] w-64 border-r">

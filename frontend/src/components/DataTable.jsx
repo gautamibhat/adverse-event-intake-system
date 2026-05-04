@@ -1,12 +1,12 @@
-import TablePagination from './TablePagination';
+import { EMPTY_STATE_TEXT, LOADING_TEXT } from '../constants/uiLabels.js';
 
 export default function DataTable({
     columns,
     rows,
     getRowKey,
     pending = false,
-    loadingMessage = 'Loading...',
-    emptyMessage = 'No records found.',
+    loadingMessage = LOADING_TEXT.default,
+    emptyMessage = EMPTY_STATE_TEXT.records,
     className = ''
 }) {
     const safeRows = Array.isArray(rows) ? rows : [];

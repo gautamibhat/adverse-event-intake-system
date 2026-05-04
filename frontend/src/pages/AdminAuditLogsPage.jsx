@@ -1,15 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { listAuditLogs } from '../api/adminApi.js';
 import TablePagination from '../components/TablePagination.jsx';
+import { ADMIN_PAGE_TEXT } from '../constants/pageText.js';
+import { AUDIT_LOG_TABLE_COLUMNS } from '../constants/tableColumns.js';
+import { COMMON_LABELS, EMPTY_STATE_TEXT, FILTER_LABELS, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
+import { queryKeys } from '../query/queryKeys.js';
 import { formatDate } from '../utils/formatters.js';
 
 const PAGE_SIZE = 10;
 
 export default function AdminAuditLogsPage() {
-  const [logs, setLogs] = useState([]);
-  const [error, setError] = useState('');
   const [filters, setFilters] = useState({ search: '', role: '', action: '' });
   const [page, setPage] = useState(1);
+  const {
+    data: logs = [],
+    error
+  } = useQuery({
+    queryKey: queryKeys.admin.auditLogs(),
+    queryFn: listAuditLogs
+  });
+  const errorMessage = error?.response?.data?.message || (error ? 'Unable to load audit logs.' : '');
 
   const filteredLogs = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
@@ -30,12 +41,6 @@ export default function AdminAuditLogsPage() {
   const pagedLogs = filteredLogs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const actions = [...new Set(logs.map((log) => log.action).filter(Boolean))];
 
-  useEffect(() => {
-    listAuditLogs()
-      .then(setLogs)
-      .catch((err) => setError(err.response?.data?.message || 'Unable to load audit logs.'));
-  }, []);
-
   function updateFilter(event) {
     const { name, value } = event.target;
     setFilters((current) => ({ ...current, [name]: value }));
@@ -45,25 +50,25 @@ export default function AdminAuditLogsPage() {
   return (
     <section className="card stack table-card admin-page-fill">
       <div className="section-heading">
-        <h2>Audit logs</h2>
+        <h2>{ADMIN_PAGE_TEXT.auditLogs.title}</h2>
         <span className="status-pill">{filteredLogs.length} records</span>
       </div>
-      {error ? <p className="error">{error}</p> : null}
+      {errorMessage ? <p className="error">{errorMessage}</p> : null}
 
       <div className="filter-row">
         <label className="field">
-          Search
+          {COMMON_LABELS.search}
           <input
             name="search"
             onChange={updateFilter}
-            placeholder="Actor, action, entity"
+            placeholder={PLACEHOLDER_TEXT.actorActionEntity}
             value={filters.search}
           />
         </label>
         <label className="field">
-          Role
+          {COMMON_LABELS.role}
           <select name="role" onChange={updateFilter} value={filters.role}>
-            <option value="">All roles</option>
+            <option value="">{FILTER_LABELS.allRoles}</option>
             <option value="admin">Admin</option>
             <option value="reviewer">Reviewer</option>
             <option value="consumer">Consumer</option>
@@ -71,9 +76,9 @@ export default function AdminAuditLogsPage() {
           </select>
         </label>
         <label className="field">
-          Action
+          {COMMON_LABELS.action}
           <select name="action" onChange={updateFilter} value={filters.action}>
-            <option value="">All actions</option>
+            <option value="">{FILTER_LABELS.allActions}</option>
             {actions.map((action) => (
               <option key={action} value={action}>
                 {action}
@@ -87,12 +92,12 @@ export default function AdminAuditLogsPage() {
         <table>
           <thead>
             <tr>
-              <th>Date/time</th>
-              <th>Actor</th>
-              <th>Role</th>
-              <th>Action</th>
-              <th>Entity</th>
-              <th>Details</th>
+              <th>{AUDIT_LOG_TABLE_COLUMNS.dateTime}</th>
+              <th>{AUDIT_LOG_TABLE_COLUMNS.actor}</th>
+              <th>{AUDIT_LOG_TABLE_COLUMNS.role}</th>
+              <th>{AUDIT_LOG_TABLE_COLUMNS.action}</th>
+              <th>{AUDIT_LOG_TABLE_COLUMNS.entity}</th>
+              <th>{AUDIT_LOG_TABLE_COLUMNS.details}</th>
             </tr>
           </thead>
           <tbody>
@@ -110,7 +115,7 @@ export default function AdminAuditLogsPage() {
             ))}
             {pagedLogs.length ? null : (
               <tr>
-                <td colSpan="6">No audit logs found.</td>
+              <td colSpan="6">{EMPTY_STATE_TEXT.auditLogs}</td>
               </tr>
             )}
           </tbody>
