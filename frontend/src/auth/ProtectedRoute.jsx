@@ -7,9 +7,9 @@ export default function ProtectedRoute({ allowPasswordChangeRequired = false, pe
 
   if (loading) {
     return (
-      <main className="page">
-        <section className="card">
-          <p>Loading...</p>
+      <main className="flex h-screen items-center justify-center overflow-hidden bg-background p-6 text-foreground">
+        <section className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
+          <p className="text-sm text-muted-foreground">Loading...</p>
         </section>
       </main>
     );

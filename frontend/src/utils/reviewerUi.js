@@ -23,7 +23,7 @@ export function getCompletionLabel(completeness = {}) {
   return 'Needs triage';
 }
 
-export function getBadgeClass(value = '') {
+export function getStatusBadgeClass(value = '') {
   const normalized = String(value).toLowerCase();
 
   if (

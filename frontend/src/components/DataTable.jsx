@@ -12,15 +12,14 @@ export default function DataTable({
     const safeRows = Array.isArray(rows) ? rows : [];
 
     return (
-        <div className={`flex-1 overflow-auto ${className}`}>
-            <table className="min-w-full table-auto border-collapse text-sm">
-                <thead className="sticky top-0 z-10">
-                    <tr className="border-b">
+        <div className={`min-h-0 flex-1 overflow-auto ${className}`}>
+            <table className="w-full min-w-[42rem] border-separate border-spacing-0 text-left text-sm">
+                <thead className="sticky top-0 z-10 bg-card text-xs uppercase tracking-wide text-muted-foreground shadow-[inset_0_-1px_0_0_rgb(var(--rgb-border))]">
+                    <tr>
                         {columns.map((column) => (
                             <th
                                 key={column.key}
-                                className={`px-4 py-3 text-left text-sm font-semibold whitespace-nowrap ${column.headerClassName || ''
-                                    }`}
+                                className="whitespace-nowrap px-5 py-4 font-semibold"
                             >
                                 {column.header}
                             </th>
@@ -28,17 +27,16 @@ export default function DataTable({
                     </tr>
                 </thead>
 
-                <tbody>
+                <tbody className="divide-y divide-border">
                     {safeRows.map((row, index) => (
                         <tr
                             key={getRowKey ? getRowKey(row, index) : row.id || index}
-                            className="border-b"
+                            className="text-foreground transition hover:bg-muted/50"
                         >
                             {columns.map((column) => (
                                 <td
                                     key={column.key}
-                                    className={`px-4 py-3 align-middle whitespace-nowrap ${column.className || ''
-                                        }`}
+                                    className="whitespace-nowrap px-5 py-4 align-middle"
                                 >
                                     {column.render
                                         ? column.render(row, index)
@@ -49,10 +47,10 @@ export default function DataTable({
                     ))}
 
                     {!safeRows.length && (
-                        <tr>
+                        <tr className="text-foreground">
                             <td
                                 colSpan={columns.length}
-                                className="px-4 py-8 text-center text-sm"
+                                className="px-5 py-12 text-center text-sm text-muted-foreground"
                             >
                                 {pending ? loadingMessage : emptyMessage}
                             </td>

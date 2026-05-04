@@ -75,9 +75,9 @@ const recentCaseColumns = [
     render: (caseRow) => (
       <Link
         to={`/reviewer/cases/${caseRow.casenumber}`}
-        className="inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium"
+        className="inline-flex h-9 items-center rounded-lg border border-primary/40 px-3 text-sm font-medium text-primary hover:bg-primary/10 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        View
+        {BUTTON_LABELS.view}
       </Link>
     )
   }
@@ -98,38 +98,44 @@ export default function ReviewerHomePage() {
   const recentCases = dashboard?.recentCases || [];
 
   return (
-    <div className="space-y-6">
-      <PageCard
-        title={REVIEWER_PAGE_TEXT.dashboard.title}
-        description={REVIEWER_PAGE_TEXT.dashboard.description}
-        status={isLoading ? LOADING_TEXT.default : 'Live queue'}
-        error={errorMessage}
-      >
+    <div className="flex h-full min-h-0 flex-col gap-6 overflow-hidden">
+      <div className="shrink-0">
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+          {REVIEWER_PAGE_TEXT.dashboard.title}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {REVIEWER_PAGE_TEXT.dashboard.description}
+        </p>
+      </div>
+
+      <section className="shrink-0 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">Live queue</h2>
+          {errorMessage ? <p className="error">{errorMessage}</p> : null}
+        </div>
         <MetricGrid cards={getMetricCards(counts)} />
-      </PageCard>
+      </section>
 
       <PageCard
+        className="table-card"
         title={REVIEWER_PAGE_TEXT.dashboard.recentCasesTitle}
         action={
           <Link
             to="/reviewer/cases"
-            className="inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium"
+            className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             {BUTTON_LABELS.viewAll}
           </Link>
         }
       >
-        <div className="flex h-full flex-col overflow-hidden rounded-lg border">
-          <DataTable
-            columns={recentCaseColumns}
-            rows={recentCases}
-            pending={isLoading}
-            emptyMessage={EMPTY_STATE_TEXT.reviewableCases}
-            loadingMessage={LOADING_TEXT.cases}
-            getRowKey={(caseRow) => caseRow.id}
-          />
-         
-        </div>
+        <DataTable
+          columns={recentCaseColumns}
+          rows={recentCases}
+          pending={isLoading}
+          emptyMessage={EMPTY_STATE_TEXT.reviewableCases}
+          loadingMessage={LOADING_TEXT.cases}
+          getRowKey={(caseRow) => caseRow.id}
+        />
       </PageCard>
     </div>
   );

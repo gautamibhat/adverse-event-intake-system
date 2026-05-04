@@ -30,9 +30,9 @@ const PERMISSIONS = {
 
 export default function App() {
   return (
-    <div>
-      <TopBar title="AE Assist" />
-      <div className="pt-16">
+    <div className="h-screen overflow-hidden bg-background text-foreground">
+      <TopBar />
+      <div className="h-screen overflow-hidden">
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />

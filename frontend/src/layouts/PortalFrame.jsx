@@ -6,25 +6,19 @@ export default function PortalFrame({ title }) {
   const { authenticated, loading, navigation } = useAuth();
 
   return (
-    <div className={`tc-app-shell ${authenticated ? '' : 'tc-app-shell--guest'}`}>
+    <div className="h-screen overflow-hidden bg-background text-foreground">
       {authenticated ? <Sidebar navigation={navigation} /> : null}
 
-      <div className={`ml-64 tc-content-shell ${authenticated ? '' : 'tc-content-shell--solo'}`}>
-        <header className="tc-portal-header">
-          <h2 className="tc-portal-title">{title}</h2>
-        </header>
-
+      <div className={`${authenticated ? 'ml-64' : ''} flex h-screen min-h-0 flex-col overflow-hidden pt-16`}>
         {loading ? (
-          <main className="tc-portal-main">
-            <section className="tc-portal-card">
-              <p className="tc-portal-muted">Loading...</p>
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden p-6">
+            <section className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
+              <p className="text-sm text-muted-foreground">Loading...</p>
             </section>
           </main>
         ) : (
-          <main className="tc-portal-main">
-            <div className="tc-portal-outlet">
-              <Outlet />
-            </div>
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden p-6">
+            <Outlet />
           </main>
         )}
       </div>
