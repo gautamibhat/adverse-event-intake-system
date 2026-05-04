@@ -23,7 +23,7 @@ export default function LandingPage() {
 
   if (loading) {
     return (
-      <main className="flex h-screen items-center justify-center overflow-hidden bg-background p-6 text-foreground">
+      <main className="flex h-full min-h-0 w-full min-w-0 items-center justify-center overflow-y-auto bg-background p-6 text-foreground">
         <section className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
           <p className="text-sm text-muted-foreground">Loading...</p>
         </section>
@@ -57,8 +57,8 @@ export default function LandingPage() {
   }
 
   return (
-    <main className="relative isolate h-screen overflow-hidden bg-background pb-20 pt-[5.5rem] text-foreground">
-      <div className="absolute inset-0 -z-10">
+    <main className="relative isolate flex h-full min-h-0 w-full min-w-0 flex-col overflow-y-auto bg-background text-foreground">
+      <div className="pointer-events-none absolute inset-0 -z-10">
         <img
           alt=""
           aria-hidden="true"
@@ -68,14 +68,14 @@ export default function LandingPage() {
         <div className="absolute inset-0 bg-background/20 dark:bg-background/82" />
       </div>
 
-      <section className="relative z-10 mx-auto flex h-[calc(100vh-10.5rem)] max-w-[78rem] flex-col px-6 sm:px-10 lg:px-0">
-        <div className="grid min-h-0 flex-1 grid-rows-[auto_auto_auto] pt-14">
+      <section className="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
+        <div className="grid min-h-0 flex-1 gap-6">
           {message ? (
             <div
-              className="mb-6 flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-foreground sm:flex-row sm:items-center sm:justify-between"
+              className="flex w-full flex-col gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
               role="alert"
             >
-              <p className="font-medium">{message}</p>
+              <p className="min-w-0 font-medium">{message}</p>
               <button
                 className="h-9 shrink-0 self-start border border-border bg-card px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground sm:self-auto"
                 onClick={() => dismissAuthMessage()}
@@ -85,9 +85,9 @@ export default function LandingPage() {
               </button>
             </div>
           ) : null}
-          <div className="grid items-center gap-8 lg:grid-cols-[1fr_34rem]">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-2">
             <div className="max-w-2xl">
-              <h1 className="text-[4rem] font-semibold leading-[1.08] tracking-tight text-foreground">
+              <h1 className="text-4xl font-semibold leading-tight tracking-tight text-foreground sm:text-5xl lg:text-[4rem] lg:leading-[1.08]">
                 Adverse event <br />
                 intake, <span className="text-primary">simplified.</span>
               </h1>
@@ -100,7 +100,7 @@ export default function LandingPage() {
             <div className="hidden h-64 lg:block" aria-hidden="true" />
           </div>
 
-          <div className="mt-7 grid gap-6 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <LandingOptionCard
               description="Continue without creating an account."
               footer={
@@ -130,7 +130,7 @@ export default function LandingPage() {
             />
           </div>
 
-          <div className="mt-7 grid gap-6 rounded-2xl border border-border bg-card/84 p-7 text-card-foreground shadow-sm backdrop-blur sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-card/84 p-6 text-card-foreground shadow-sm backdrop-blur sm:grid-cols-2 sm:p-7 lg:grid-cols-3">
             <div className="flex gap-5">
               <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
                 <ShieldCheck className="h-8 w-8" aria-hidden="true" />
@@ -142,7 +142,7 @@ export default function LandingPage() {
                 </p>
               </div>
             </div>
-            <div className="flex gap-5 border-border sm:border-l sm:pl-8">
+            <div className="flex gap-5">
               <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
                 <FileText className="h-8 w-8" aria-hidden="true" />
               </span>
@@ -153,7 +153,7 @@ export default function LandingPage() {
                 </p>
               </div>
             </div>
-            <div className="flex gap-5 border-border sm:border-l sm:pl-8">
+            <div className="flex gap-5">
               <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
                 <TrendingUp className="h-8 w-8" aria-hidden="true" />
               </span>

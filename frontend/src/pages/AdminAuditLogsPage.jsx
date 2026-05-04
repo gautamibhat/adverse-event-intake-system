@@ -48,7 +48,7 @@ export default function AdminAuditLogsPage() {
   }
 
   return (
-    <section className="card stack table-card admin-page-fill">
+    <section className="card stack table-card admin-page-fill mx-auto w-full max-w-7xl">
       <div className="section-heading">
         <h2>{ADMIN_PAGE_TEXT.auditLogs.title}</h2>
         <span className="status-pill">{filteredLogs.length} records</span>

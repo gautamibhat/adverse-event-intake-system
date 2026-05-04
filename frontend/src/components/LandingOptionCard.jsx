@@ -4,9 +4,10 @@ import { ArrowRight, PencilLine, UserRound } from 'lucide-react';
 export default function LandingOptionCard({ description, footer, label, onClick, to, variant = 'secondary' }) {
   const isPrimary = variant === 'primary';
   const Icon = isPrimary ? PencilLine : UserRound;
-  const className = 'group grid min-h-[11.5rem] grid-cols-[7.25rem_1fr] gap-5 rounded-2xl border border-border bg-card/90 p-7 text-card-foreground shadow-sm backdrop-blur transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const className =
+    'group grid min-h-[11.5rem] grid-cols-1 gap-5 rounded-2xl border border-border bg-card/90 p-6 text-card-foreground shadow-sm backdrop-blur transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:grid-cols-[minmax(0,7.25rem)_1fr] sm:p-7';
   const ctaClass = [
-    'mt-5 inline-flex h-12 w-full max-w-[18rem] items-center justify-center gap-4 rounded-lg px-5 text-base font-semibold transition',
+    'mt-5 inline-flex h-12 w-full max-w-full items-center justify-center gap-4 rounded-lg px-5 text-base font-semibold transition sm:max-w-md',
     isPrimary
       ? 'bg-primary text-primary-foreground group-hover:bg-primary/90'
       : 'border border-primary/40 bg-card text-primary group-hover:bg-primary/10'

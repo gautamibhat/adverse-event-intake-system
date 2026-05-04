@@ -8,7 +8,7 @@ export default function NotFoundPage() {
   const homePath = authenticated ? getDefaultPathForUser(user) : '/';
 
   return (
-    <main className="flex h-full items-center justify-center overflow-hidden bg-background px-6 pb-6 pt-8 text-foreground">
+    <main className="flex h-full min-h-0 w-full min-w-0 items-center justify-center overflow-y-auto bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
       <section className="w-full max-w-3xl rounded-2xl border border-border bg-card p-8 text-card-foreground shadow-sm sm:p-10">
         <div className="mx-auto flex max-w-xl flex-col items-center text-center">
           <span className="inline-flex h-20 w-20 items-center justify-center rounded-3xl bg-primary/10 text-primary" aria-hidden="true">

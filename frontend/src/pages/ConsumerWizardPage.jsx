@@ -353,7 +353,7 @@ export default function ConsumerWizardPage() {
   }
 
   return (
-    <div className="consumer-intake stack">
+    <div className="consumer-intake stack h-full min-h-0 overflow-y-auto">
       <section className="card flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h2>Adverse event report</h2>
