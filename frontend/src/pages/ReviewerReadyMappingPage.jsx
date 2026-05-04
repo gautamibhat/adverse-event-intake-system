@@ -1,125 +1,116 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getStructuredCaseExport, listReadyForMapping } from '../api/reviewerApi.js';
+import DataTable from '../components/DataTable.jsx';
+import PageCard from '../components/PageCard.jsx';
 import TablePagination from '../components/TablePagination.jsx';
+import useAsyncData from '../hooks/useAsyncData.js';
 import { formatDate } from '../utils/formatters.js';
+import { REVIEWER_CASE_PAGE_SIZE } from '../utils/reviewerUi.js';
 
-const PAGE_SIZE = 10;
+const INITIAL_CASE_PAGE = {
+  items: [],
+  page: 1,
+  total: 0
+};
 
 export default function ReviewerReadyMappingPage() {
-  const [casePage, setCasePage] = useState({ items: [], page: 1, total: 0 });
   const [page, setPage] = useState(1);
   const [selectedExport, setSelectedExport] = useState(null);
-  const [pending, setPending] = useState(true);
-  const [error, setError] = useState('');
 
-  useEffect(() => {
-    let ignore = false;
-
-    async function loadCases() {
-      setPending(true);
-      setError('');
-
-      try {
-        const data = await listReadyForMapping({ page, limit: PAGE_SIZE });
-
-        if (!ignore) {
-          setCasePage(data);
-        }
-      } catch (err) {
-        if (!ignore) {
-          setError(err.response?.data?.message || 'Unable to load ready for mapping cases.');
-        }
-      } finally {
-        if (!ignore) {
-          setPending(false);
-        }
-      }
-    }
-
-    loadCases();
-
-    return () => {
-      ignore = true;
-    };
-  }, [page]);
+  const {
+    data: casePage,
+    pending,
+    error,
+    setError
+  } = useAsyncData({
+    load: () => listReadyForMapping({ page, limit: REVIEWER_CASE_PAGE_SIZE }),
+    dependencies: [page],
+    initialData: INITIAL_CASE_PAGE,
+    errorMessage: 'Unable to load ready for mapping cases.'
+  });
 
   async function viewJson(caseNumber) {
     setError('');
 
     try {
-      setSelectedExport(await getStructuredCaseExport(caseNumber));
+      const data = await getStructuredCaseExport(caseNumber);
+      setSelectedExport(data);
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to prepare structured case JSON.');
     }
   }
 
+  const columns = [
+    {
+      key: 'casenumber',
+      header: 'Case ID'
+    },
+    {
+      key: 'patientIdentifierSummary',
+      header: 'Patient',
+      render: (caseRow) => caseRow.patientIdentifierSummary || '-'
+    },
+    {
+      key: 'suspectProduct',
+      header: 'Suspect product',
+      render: (caseRow) => caseRow.suspectProduct || '-'
+    },
+    {
+      key: 'reactionSummary',
+      header: 'Reaction/event',
+      render: (caseRow) => caseRow.reactionSummary || '-'
+    },
+    {
+      key: 'updatedAt',
+      header: 'Updated',
+      render: (caseRow) => formatDate(caseRow.updatedAt)
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      className: 'row-actions',
+      render: (caseRow) => (
+        <>
+          <Link to={`/reviewer/cases/${caseRow.casenumber}`}>View</Link>
+          <button onClick={() => viewJson(caseRow.casenumber)} type="button">
+            View JSON
+          </button>
+        </>
+      )
+    }
+  ];
+
   return (
     <div className="stack">
-      <section className="card stack table-card">
-        <div className="section-heading">
-          <div>
-            <h2>Ready for mapping</h2>
-            <p className="helper">Prepare structured case data for downstream workflow.</p>
-          </div>
-          <span className="status-pill">{pending ? 'Loading' : `${casePage.total} cases`}</span>
-        </div>
-
-        {error ? <p className="error">{error}</p> : null}
-
-        <div className="table-wrap scroll-table">
-          <table>
-            <thead>
-              <tr>
-                <th>Case ID</th>
-                <th>Patient</th>
-                <th>Suspect product</th>
-                <th>Reaction/event</th>
-                <th>Updated</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {casePage.items.map((caseRow) => (
-                <tr key={caseRow.id}>
-                  <td>{caseRow.casenumber}</td>
-                  <td>{caseRow.patientIdentifierSummary || '-'}</td>
-                  <td>{caseRow.suspectProduct || '-'}</td>
-                  <td>{caseRow.reactionSummary || '-'}</td>
-                  <td>{formatDate(caseRow.updatedAt)}</td>
-                  <td className="row-actions">
-                    <Link to={`/reviewer/cases/${caseRow.casenumber}`}>View</Link>
-                    <button onClick={() => viewJson(caseRow.casenumber)} type="button">
-                      View JSON
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {!pending && !casePage.items.length ? (
-                <tr>
-                  <td colSpan="6">No cases are ready for mapping.</td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
+      <PageCard
+        className="table-card"
+        description="Prepare structured case data for downstream workflow."
+        error={error}
+        status={pending ? 'Loading' : `${casePage.total} cases`}
+        title="Ready for mapping"
+      >
+        <DataTable
+          columns={columns}
+          emptyMessage="No cases are ready for mapping."
+          getRowKey={(caseRow) => caseRow.id}
+          loadingMessage="Loading ready for mapping cases..."
+          pending={pending}
+          rows={casePage.items}
+        />
 
         <TablePagination
           onPageChange={setPage}
           page={casePage.page || page}
-          pageSize={PAGE_SIZE}
+          pageSize={REVIEWER_CASE_PAGE_SIZE}
           totalItems={casePage.total || 0}
         />
-      </section>
+      </PageCard>
 
       {selectedExport ? (
-        <section className="card stack">
-          <div className="section-heading">
-            <h3>Structured case JSON</h3>
-            <span className="status-pill">Not a submission</span>
-          </div>
+        <PageCard status="Not a submission" title="Structured case JSON">
           <pre>{JSON.stringify(selectedExport, null, 2)}</pre>
-        </section>
+        </PageCard>
       ) : null}
     </div>
   );

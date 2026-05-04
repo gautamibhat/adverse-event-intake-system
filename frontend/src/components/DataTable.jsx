@@ -1,3 +1,5 @@
+import TablePagination from './TablePagination';
+
 export default function DataTable({
     columns,
     rows,
@@ -5,17 +7,21 @@ export default function DataTable({
     pending = false,
     loadingMessage = 'Loading...',
     emptyMessage = 'No records found.',
-    className = 'table-wrap scroll-table'
+    className = ''
 }) {
     const safeRows = Array.isArray(rows) ? rows : [];
 
     return (
-        <div className={className}>
-            <table>
-                <thead>
-                    <tr>
+        <div className={`flex-1 overflow-auto ${className}`}>
+            <table className="min-w-full table-auto border-collapse text-sm">
+                <thead className="sticky top-0 z-10">
+                    <tr className="border-b">
                         {columns.map((column) => (
-                            <th className={column.headerClassName || ''} key={column.key}>
+                            <th
+                                key={column.key}
+                                className={`px-4 py-3 text-left text-sm font-semibold whitespace-nowrap ${column.headerClassName || ''
+                                    }`}
+                            >
                                 {column.header}
                             </th>
                         ))}
@@ -24,22 +30,34 @@ export default function DataTable({
 
                 <tbody>
                     {safeRows.map((row, index) => (
-                        <tr key={getRowKey ? getRowKey(row, index) : row.id || index}>
+                        <tr
+                            key={getRowKey ? getRowKey(row, index) : row.id || index}
+                            className="border-b"
+                        >
                             {columns.map((column) => (
-                                <td className={column.className || ''} key={column.key}>
-                                    {column.render ? column.render(row, index) : row[column.key] || '-'}
+                                <td
+                                    key={column.key}
+                                    className={`px-4 py-3 align-middle whitespace-nowrap ${column.className || ''
+                                        }`}
+                                >
+                                    {column.render
+                                        ? column.render(row, index)
+                                        : row[column.key] ?? '-'}
                                 </td>
                             ))}
                         </tr>
                     ))}
 
-                    {!safeRows.length ? (
+                    {!safeRows.length && (
                         <tr>
-                            <td colSpan={columns.length}>
+                            <td
+                                colSpan={columns.length}
+                                className="px-4 py-8 text-center text-sm"
+                            >
                                 {pending ? loadingMessage : emptyMessage}
                             </td>
                         </tr>
-                    ) : null}
+                    )}
                 </tbody>
             </table>
         </div>

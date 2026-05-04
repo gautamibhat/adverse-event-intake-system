@@ -1,71 +1,39 @@
-import { useEffect, useState } from 'react';
 import { getReviewReports } from '../api/reviewerApi.js';
+import MetricGrid from '../components/MetricGrid.jsx';
+import PageCard from '../components/PageCard.jsx';
+import useAsyncData from '../hooks/useAsyncData.js';
 
 export default function ReviewerReportsPage() {
-  const [reports, setReports] = useState(null);
-  const [pending, setPending] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let ignore = false;
-
-    async function loadReports() {
-      setPending(true);
-      setError('');
-
-      try {
-        const data = await getReviewReports();
-
-        if (!ignore) {
-          setReports(data);
-        }
-      } catch (err) {
-        if (!ignore) {
-          setError(err.response?.data?.message || 'Unable to load review reports.');
-        }
-      } finally {
-        if (!ignore) {
-          setPending(false);
-        }
-      }
-    }
-
-    loadReports();
-
-    return () => {
-      ignore = true;
-    };
-  }, []);
+  const {
+    data: reports,
+    pending,
+    error
+  } = useAsyncData({
+    load: getReviewReports,
+    initialData: null,
+    errorMessage: 'Unable to load review reports.'
+  });
 
   const cards = [
-    ['Cases submitted this week', reports?.casesSubmittedThisWeek],
-    ['Cases reviewed this week', reports?.casesReviewedThisWeek],
-    ['Follow-up requests created', reports?.followUpsCreatedThisWeek],
-    ['Cases ready for mapping', reports?.readyForMapping],
-    ['Incomplete cases', reports?.incompleteCount],
-    ['Minimum valid cases', reports?.minimumValidCount]
+    { label: 'Cases submitted this week', value: reports?.casesSubmittedThisWeek },
+    { label: 'Cases reviewed this week', value: reports?.casesReviewedThisWeek },
+    { label: 'Follow-up requests created', value: reports?.followUpsCreatedThisWeek },
+    { label: 'Cases ready for mapping', value: reports?.readyForMapping },
+    { label: 'Incomplete cases', value: reports?.incompleteCount },
+    { label: 'Minimum valid cases', value: reports?.minimumValidCount }
   ];
 
   return (
-    <section className="card stack">
-      <div className="section-heading">
-        <div>
-          <h2>Review reports</h2>
-          <p className="helper">Simple reviewer metrics for the current week and case pool.</p>
-        </div>
-        <span className="status-pill">{pending ? 'Loading' : 'Updated'}</span>
-      </div>
-
-      {error ? <p className="error">{error}</p> : null}
-
-      <div className="metric-grid">
-        {cards.map(([label, value]) => (
-          <div className="card metric-card" key={label}>
-            <span>{label}</span>
-            <strong>{value ?? 0}</strong>
-          </div>
-        ))}
-      </div>
-    </section>
+    <PageCard
+      description="Simple reviewer metrics for the current week and case pool."
+      error={error}
+      status={pending ? 'Loading' : 'Updated'}
+      title="Review reports"
+    >
+      <MetricGrid
+        cards={cards}
+        columnsClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+      />
+    </PageCard>
   );
 }

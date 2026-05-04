@@ -1,114 +1,131 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getReviewerDashboard } from '../api/reviewerApi.js';
+import DataTable from '../components/DataTable.jsx';
+import MetricGrid from '../components/MetricGrid.jsx';
+import PageCard from '../components/PageCard.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
+import useAsyncData from '../hooks/useAsyncData.js';
 import { formatDate } from '../utils/formatters.js';
 
+const getMetricCards = (counts = {}) => [
+  {
+    label: 'Total reviewable cases',
+    value: counts.totalReviewable,
+    to: '/reviewer/cases'
+  },
+  {
+    label: 'Needs review',
+    value: counts.submittedCases,
+    to: '/reviewer/cases?quickFilter=needs_triage'
+  },
+  {
+    label: 'Follow-up pending',
+    value: counts.followUpPending,
+    to: '/reviewer/follow-ups'
+  },
+  {
+    label: 'Ready for safety review',
+    value: counts.readyForSafetyReview,
+    to: '/reviewer/cases?quickFilter=ready_for_safety_review'
+  },
+  {
+    label: 'Ready for mapping',
+    value: counts.readyForRegMapping,
+    to: '/reviewer/ready-for-mapping'
+  },
+  {
+    label: 'Assigned to me',
+    value: counts.assignedToMe,
+    to: '/reviewer/assigned'
+  }
+];
+
+const recentCaseColumns = [
+  {
+    key: 'casenumber',
+    header: 'Case ID'
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    render: (caseRow) => <StatusBadge>{caseRow.status}</StatusBadge>
+  },
+  {
+    key: 'priority',
+    header: 'Priority',
+    render: (caseRow) => (
+      <StatusBadge value={caseRow.priority || 'Normal'}>
+        {caseRow.priority || 'Normal'}
+      </StatusBadge>
+    )
+  },
+  {
+    key: 'updatedAt',
+    header: 'Updated',
+    render: (caseRow) => formatDate(caseRow.updatedAt)
+  },
+  {
+    key: 'open',
+    header: 'Open',
+    render: (caseRow) => (
+      <Link
+        to={`/reviewer/cases/${caseRow.casenumber}`}
+        className="inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium"
+      >
+        View
+      </Link>
+    )
+  }
+];
 
 export default function ReviewerHomePage() {
-  const [dashboard, setDashboard] = useState(null);
-  const [pending, setPending] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let ignore = false;
-
-    async function loadDashboard() {
-      setPending(true);
-      setError('');
-
-      try {
-        const data = await getReviewerDashboard();
-
-        if (!ignore) {
-          setDashboard(data);
-        }
-      } catch (err) {
-        if (!ignore) {
-          setError(err.response?.data?.message || 'Unable to load reviewer dashboard.');
-        }
-      } finally {
-        if (!ignore) {
-          setPending(false);
-        }
-      }
-    }
-
-    loadDashboard();
-
-    return () => {
-      ignore = true;
-    };
-  }, []);
+  const {
+    data: dashboard,
+    pending,
+    error
+  } = useAsyncData({
+    load: getReviewerDashboard,
+    initialData: null,
+    errorMessage: 'Unable to load reviewer dashboard.'
+  });
 
   const counts = dashboard?.counts || {};
-  const cards = [
-    { label: 'Total reviewable cases', value: counts.totalReviewable, to: '/reviewer/cases' },
-    { label: 'Needs review', value: counts.submittedCases, to: '/reviewer/cases?quickFilter=needs_triage' },
-    { label: 'Follow-up pending', value: counts.followUpPending, to: '/reviewer/follow-ups' },
-    { label: 'Ready for safety review', value: counts.readyForSafetyReview, to: '/reviewer/cases?quickFilter=ready_for_safety_review' },
-    { label: 'Ready for mapping', value: counts.readyForRegMapping, to: '/reviewer/ready-for-mapping' },
-    { label: 'Assigned to me', value: counts.assignedToMe, to: '/reviewer/assigned' }
-  ];
+  const recentCases = dashboard?.recentCases || [];
 
   return (
-    <div className="stack">
-      <section className="card stack">
-        <div className="section-heading">
-          <div>
-            <h2>Reviewer dashboard</h2>
-            <p className="helper">Triage submitted cases and monitor review work.</p>
-          </div>
-          <span className="status-pill">{pending ? 'Loading' : 'Live queue'}</span>
-        </div>
+    <div className="space-y-6">
+      <PageCard
+        title="Reviewer dashboard"
+        description="Triage submitted cases and monitor review work."
+        status={pending ? 'Loading' : 'Live queue'}
+        error={error}
+      >
+        <MetricGrid cards={getMetricCards(counts)} />
+      </PageCard>
 
-        {error ? <p className="error">{error}</p> : null}
-
-        <div className="metric-grid">
-          {cards.map((card) => (
-            <Link className="card metric-card metric-link" key={card.label} to={card.to}>
-              <span>{card.label}</span>
-              <strong>{card.value ?? 0}</strong>
-            </Link>
-          ))}
+      <PageCard
+        title="Recently updated cases"
+        action={
+          <Link
+            to="/reviewer/cases"
+            className="inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium"
+          >
+            View all
+          </Link>
+        }
+      >
+        <div className="flex h-full flex-col overflow-hidden rounded-lg border">
+          <DataTable
+            columns={recentCaseColumns}
+            rows={recentCases}
+            pending={pending}
+            emptyMessage="No reviewable cases found."
+            loadingMessage="Loading cases..."
+            getRowKey={(caseRow) => caseRow.id}
+          />
+         
         </div>
-      </section>
-
-      <section className="card stack">
-        <div className="section-heading">
-          <h3>Recently updated cases</h3>
-          <Link to="/reviewer/cases">View all</Link>
-        </div>
-
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Case ID</th>
-                <th>Status</th>
-                <th>Priority</th>
-                <th>Updated</th>
-                <th>Open</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(dashboard?.recentCases || []).map((caseRow) => (
-                <tr key={caseRow.id}>
-                  <td>{caseRow.casenumber}</td>
-                  <td>{caseRow.status}</td>
-                  <td>{caseRow.priority || 'Normal'}</td>
-                  <td>{formatDate(caseRow.updatedAt)}</td>
-                  <td><Link to={`/reviewer/cases/${caseRow.casenumber}`}>View</Link></td>
-                </tr>
-              ))}
-              {!pending && !dashboard?.recentCases?.length ? (
-                <tr>
-                  <td colSpan="5">No reviewable cases found.</td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      </PageCard>
     </div>
   );
 }
