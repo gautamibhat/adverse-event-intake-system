@@ -21,54 +21,22 @@ export default function Sidebar({ navigation = [] }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   return (
-    <aside className={`tc-sidebar ${sidebarOpen ? '' : 'tc-sidebar--collapsed'}`}>
-      {sidebarOpen ? (
-        <>
-          <div className="tc-sidebar-top">
-            <div className="tc-sidebar-head">
-              <h2 className="tc-sidebar-title">Workspace</h2>
-              <p className="tc-sidebar-subtitle">
-                Select an area below to open tools and workflows.
-              </p>
-            </div>
-            <button
-              aria-label="Collapse navigation"
-              className="tc-sidebar-toggle"
-              onClick={() => setSidebarOpen(false)}
-              type="button"
-            >
-              <IconChevronLeft />
-            </button>
-          </div>
-          <nav className="tc-side-nav tc-sidebar-panel" aria-label="Primary navigation">
-            {navigation.map((item) => (
-              <NavLink
-                className="tc-side-nav-link"
-                end={item.path === '/admin' || item.path === '/reviewer'}
-                key={item.id}
-                to={item.path}
-              >
-                <span className="tc-nav-marker" aria-hidden="true" />
-                <span>{item.label}</span>
-              </NavLink>
-            ))}
-          </nav>
-        </>
-      ) : (
-        <div className="tc-sidebar-collapsed-inner">
-          <button
-            aria-label="Expand navigation"
-            className="tc-sidebar-toggle"
-            onClick={() => setSidebarOpen(true)}
-            type="button"
+
+    <aside className="fixed left-0 top-14 h-[calc(100vh-3.5rem)] w-64 border-r">
+      <nav className="flex h-full flex-col justify-evenly p-6">
+        {navigation.map((item) => (
+          <NavLink
+            className="block rounded-md px-3 py-2 text-sm font-medium"
+            end={item.path === '/admin' || item.path === '/reviewer'}
+            key={item.id}
+            to={item.path}
           >
-            <IconChevronRight />
-          </button>
-          <span className="tc-sidebar-workspace-vertical" aria-hidden="true">
-            Workspace
-          </span>
-        </div>
-      )}
+            <span />
+            <span>{item.label}</span>
+          </NavLink>
+        ))}
+
+      </nav>
     </aside>
   );
 }

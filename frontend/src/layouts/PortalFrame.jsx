@@ -9,7 +9,7 @@ export default function PortalFrame({ title }) {
     <div className={`tc-app-shell ${authenticated ? '' : 'tc-app-shell--guest'}`}>
       {authenticated ? <Sidebar navigation={navigation} /> : null}
 
-      <div className={`tc-content-shell ${authenticated ? '' : 'tc-content-shell--solo'}`}>
+      <div className={`ml-64 tc-content-shell ${authenticated ? '' : 'tc-content-shell--solo'}`}>
         <header className="tc-portal-header">
           <h2 className="tc-portal-title">{title}</h2>
         </header>

@@ -30,9 +30,9 @@ const PERMISSIONS = {
 
 export default function App() {
   return (
-    <div className="root-shell">
+    <div>
       <TopBar title="AE Assist" />
-      <div className="route-shell">
+      <div className="pt-16">
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
