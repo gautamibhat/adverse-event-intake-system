@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FORM_FALLBACK_LABELS, FORM_HELPER_TEXT, FORM_STATIC_LABELS, FORM_STATUS_MESSAGES, FORM_VALIDATION_MESSAGES } from '../constants/formText.js';
 import { ATTACHMENT_TABLE_COLUMNS } from '../constants/tableColumns.js';
 import { BUTTON_LABELS, COMMON_LABELS, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
 import { formatFileSize } from '../utils/formatters.js';
+import { lookupDrugReference } from '../api/referenceApi.js';
 
 const FIELD_CONTROL_INPUT =
   'h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60';
@@ -182,6 +183,16 @@ function formatDateInputValue(value) {
   return '';
 }
 
+function getTodayDateInputValue() {
+  const now = new Date();
+  const timezoneOffsetMs = now.getTimezoneOffset() * 60 * 1000;
+  return new Date(now.getTime() - timezoneOffsetMs).toISOString().slice(0, 10);
+}
+
+function isFutureDateInputValue(value) {
+  return Boolean(value) && value > getTodayDateInputValue();
+}
+
 function getRelativeArrayFieldPath(fieldPath) {
   const arrayMarkerIndex = fieldPath.indexOf('[].');
 
@@ -251,6 +262,20 @@ function isFieldRequired(field) {
   return false;
 }
 
+function FieldLabel({ field }) {
+  return (
+    <span className="text-sm font-medium text-foreground">
+      {field.label}
+      {isFieldRequired(field) ? (
+        <>
+          <span className="ml-1 text-red-600" aria-hidden="true">*</span>
+          <span className="sr-only"> required</span>
+        </>
+      ) : null}
+    </span>
+  );
+}
+
 function hasAnyValueInEntry(values, section, entryIndex) {
   return section.fields.some((field) =>
     hasValue(getValueByPath(values, withArrayIndex(field.path, entryIndex)))
@@ -312,10 +337,210 @@ function getValuesByConfigPath(source, configPath) {
   return results;
 }
 
+function isDrugLookupField(field) {
+  const normalizedPath = String(field.path || '').replace(/\[\d+\]/g, '[]');
+  return normalizedPath.endsWith('.drugname') || normalizedPath.endsWith('.medicinalproduct');
+}
+
+function buildDrugSuggestions(result) {
+  const suggestions = [];
+  const seen = new Set();
+
+  function addSuggestion(name, sourceLabel, detail = '') {
+    const cleanName = String(name || '').trim();
+    const key = cleanName.toLowerCase();
+
+    if (!cleanName || seen.has(key)) {
+      return;
+    }
+
+    seen.add(key);
+    suggestions.push({
+      name: cleanName,
+      sourceLabel,
+      detail
+    });
+  }
+
+  (result?.sources || []).forEach((source) => {
+    if (source.status !== 'ok') {
+      return;
+    }
+
+    if (source.id === 'rxnorm') {
+      (source.items || []).forEach((item) =>
+        addSuggestion(item.name, source.label, item.rxcui ? `RXCUI ${item.rxcui}` : '')
+      );
+      return;
+    }
+
+    (source.items || []).forEach((item) => {
+      addSuggestion(item.brandName, source.label, item.manufacturer);
+      addSuggestion(item.genericName, source.label, item.manufacturer);
+      addSuggestion(item.substanceName, source.label, item.manufacturer);
+    });
+  });
+
+  return suggestions.slice(0, 8);
+}
+
+function DrugLookupField({ field, value, onChange }) {
+  const [suggestions, setSuggestions] = useState([]);
+  const [status, setStatus] = useState('');
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const requestIdRef = useRef(0);
+  const selectedValueRef = useRef('');
+
+  function updateValue(nextValue) {
+    if (String(nextValue || '').trim() !== selectedValueRef.current) {
+      selectedValueRef.current = '';
+    }
+
+    onChange(field.path, nextValue);
+  }
+
+  function selectSuggestion(suggestion) {
+    selectedValueRef.current = suggestion.name.trim();
+    requestIdRef.current += 1;
+    updateValue(suggestion.name);
+    setSuggestions([]);
+    setStatus('');
+    setActiveIndex(-1);
+  }
+
+  useEffect(() => {
+    const query = String(value || '').trim();
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
+
+    if (query.length < 3) {
+      setSuggestions([]);
+      setStatus('');
+      setActiveIndex(-1);
+      return undefined;
+    }
+
+    if (query === selectedValueRef.current) {
+      setSuggestions([]);
+      setStatus('');
+      setActiveIndex(-1);
+      return undefined;
+    }
+
+    setStatus('Searching drug references...');
+
+    const timeout = setTimeout(async () => {
+      try {
+        const result = await lookupDrugReference(query);
+
+        if (requestIdRef.current !== requestId) {
+          return;
+        }
+
+        const nextSuggestions = buildDrugSuggestions(result);
+        setSuggestions(nextSuggestions);
+        setActiveIndex(nextSuggestions.length ? 0 : -1);
+        setStatus(nextSuggestions.length ? '' : 'No external drug matches found.');
+      } catch (error) {
+        if (requestIdRef.current !== requestId) {
+          return;
+        }
+
+        setSuggestions([]);
+        setActiveIndex(-1);
+        setStatus('External drug lookup is unavailable.');
+      }
+    }, 350);
+
+    return () => clearTimeout(timeout);
+  }, [field.path, value]);
+
+  function handleKeyDown(event) {
+    if (!suggestions.length) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+      }
+      return;
+    }
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActiveIndex((current) => Math.min(current + 1, suggestions.length - 1));
+      return;
+    }
+
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveIndex((current) => Math.max(current - 1, 0));
+      return;
+    }
+
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      selectSuggestion(suggestions[Math.max(activeIndex, 0)]);
+      return;
+    }
+
+    if (event.key === 'Escape') {
+      setSuggestions([]);
+      setStatus('');
+      setActiveIndex(-1);
+    }
+  }
+
+  return (
+    <div className={`${fieldWrapperClass(field)} relative`}>
+      <label className="flex flex-col space-y-1.5">
+        <FieldLabel field={field} />
+        <input
+          autoComplete="off"
+          aria-required={isFieldRequired(field)}
+          className={FIELD_CONTROL_INPUT}
+          data-field-path={field.path}
+          onBlur={() => setTimeout(() => setSuggestions([]), 120)}
+          onChange={(event) => updateValue(event.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder="Start typing a drug name"
+          type="text"
+          value={value}
+        />
+      </label>
+
+      {suggestions.length ? (
+        <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-auto rounded-lg border border-border bg-card p-1 shadow-lg">
+          {suggestions.map((suggestion, index) => (
+            <button
+              className={`flex w-full flex-col items-start rounded-md px-3 py-2 text-left text-sm hover:bg-muted ${index === activeIndex ? 'bg-muted' : ''}`}
+              key={`${suggestion.name}-${suggestion.sourceLabel}`}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => selectSuggestion(suggestion)}
+              type="button"
+            >
+              <span className="font-medium text-foreground">{suggestion.name}</span>
+              <span className="text-xs text-muted-foreground">
+                {[suggestion.sourceLabel, suggestion.detail].filter(Boolean).join(' | ')}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {status ? <p className="text-xs text-muted-foreground">{status}</p> : null}
+    </div>
+  );
+}
+
 function FieldRenderer({ field, values, onChange }) {
   const value = getValueByPath(values, field.path);
 
   function handleChange(event) {
+    if (field.component === 'date' && isFutureDateInputValue(event.target.value)) {
+      event.target.setCustomValidity('Future dates are not allowed.');
+      event.target.reportValidity();
+      return;
+    }
+
+    event.target.setCustomValidity('');
     const nextValue = normalizeInputValue(field, event.target.value);
     onChange(field.path, nextValue);
   }
@@ -323,9 +548,15 @@ function FieldRenderer({ field, values, onChange }) {
   if (field.component === 'dropdown') {
     return (
       <label className={fieldWrapperClass(field)}>
-        <span className="text-sm font-medium text-foreground">{field.label}</span>
+        <FieldLabel field={field} />
 
-        <select className={FIELD_CONTROL_INPUT} value={value} onChange={handleChange}>
+        <select
+          aria-required={isFieldRequired(field)}
+          className={FIELD_CONTROL_INPUT}
+          data-field-path={field.path}
+          value={value}
+          onChange={handleChange}
+        >
           <option value="">{FORM_FALLBACK_LABELS.select}</option>
 
           {(field.options || []).map((option) => {
@@ -351,7 +582,9 @@ function FieldRenderer({ field, values, onChange }) {
       <fieldset
         className={`flex flex-col gap-3${isLongTextField(field) ? ' md:col-span-2 xl:col-span-3' : ''}`}
       >
-        <legend className="text-sm font-medium text-foreground">{field.label}</legend>
+        <legend>
+          <FieldLabel field={field} />
+        </legend>
 
         {(field.options || []).map((option) => {
           const optionValue =
@@ -363,7 +596,9 @@ function FieldRenderer({ field, values, onChange }) {
           return (
             <label key={String(optionValue)} className="flex items-center gap-2 text-sm text-foreground">
               <input
+                aria-required={isFieldRequired(field)}
                 className="h-4 w-4 shrink-0 border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                data-field-path={field.path}
                 type="radio"
                 name={field.path}
                 value={String(optionValue)}
@@ -381,10 +616,15 @@ function FieldRenderer({ field, values, onChange }) {
   if (field.component === 'date') {
     return (
       <label className={fieldWrapperClass(field)}>
-        <span className="text-sm font-medium text-foreground">{field.label}</span>
+        <FieldLabel field={field} />
 
         <input
+          aria-required={isFieldRequired(field)}
           className={FIELD_CONTROL_INPUT}
+          data-field-path={field.path}
+          max={getTodayDateInputValue()}
+          onInvalid={(event) => event.target.setCustomValidity('Future dates are not allowed.')}
+          onInput={(event) => event.target.setCustomValidity('')}
           type="date"
           value={formatDateInputValue(value)}
           onChange={handleChange}
@@ -396,10 +636,12 @@ function FieldRenderer({ field, values, onChange }) {
   if (field.component === 'number') {
     return (
       <label className={fieldWrapperClass(field)}>
-        <span className="text-sm font-medium text-foreground">{field.label}</span>
+        <FieldLabel field={field} />
 
         <input
+          aria-required={isFieldRequired(field)}
           className={FIELD_CONTROL_INPUT}
+          data-field-path={field.path}
           type="number"
           value={value}
           onChange={handleChange}
@@ -411,10 +653,12 @@ function FieldRenderer({ field, values, onChange }) {
   if (field.component === 'text' && isLongTextField(field)) {
     return (
       <label className={fieldWrapperClass(field)}>
-        <span className="text-sm font-medium text-foreground">{field.label}</span>
+        <FieldLabel field={field} />
 
         <textarea
+          aria-required={isFieldRequired(field)}
           className={FIELD_CONTROL_TEXTAREA}
+          data-field-path={field.path}
           rows={6}
           value={value}
           onChange={handleChange}
@@ -423,12 +667,24 @@ function FieldRenderer({ field, values, onChange }) {
     );
   }
 
+  if (field.component === 'text' && isDrugLookupField(field)) {
+    return (
+      <DrugLookupField
+        field={field}
+        value={value}
+        onChange={onChange}
+      />
+    );
+  }
+
   return (
     <label className={fieldWrapperClass(field)}>
-      <span className="text-sm font-medium text-foreground">{field.label}</span>
+      <FieldLabel field={field} />
 
       <input
+        aria-required={isFieldRequired(field)}
         className={FIELD_CONTROL_INPUT}
+        data-field-path={field.path}
         type="text"
         value={value}
         onChange={handleChange}
@@ -649,11 +905,13 @@ export default function MultiStepIntakeForm({
   const [activeStep, setActiveStep] = useState(0);
   const [openEntriesBySection, setOpenEntriesBySection] = useState({});
   const [validationError, setValidationError] = useState('');
+  const [pendingFocusPath, setPendingFocusPath] = useState('');
 
   useEffect(() => {
     setValues(ensureRepeatableEntries(initialValues, sections));
     setActiveStep(0);
     setOpenEntriesBySection({});
+    setPendingFocusPath('');
   }, [initialValues, sections]);
 
   const submittedStatus = config.enums?.CASE_STATUS_MAP?.SUBMITTED ?? 'Submitted';
@@ -678,11 +936,50 @@ export default function MultiStepIntakeForm({
     });
   }, [activeSection]);
 
+  useEffect(() => {
+    if (!pendingFocusPath) {
+      return undefined;
+    }
+
+    const timeout = setTimeout(() => {
+      const target = [...document.querySelectorAll('[data-field-path]')]
+        .find((element) => element.dataset.fieldPath === pendingFocusPath);
+
+      if (!target) {
+        return;
+      }
+
+      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      target.focus({ preventScroll: true });
+      setPendingFocusPath('');
+    }, 80);
+
+    return () => clearTimeout(timeout);
+  }, [activeStep, openEntriesBySection, pendingFocusPath]);
+
   function handleFieldChange(path, value) {
     setValidationError('');
     setValues((currentValues) =>
       setValueByPath(currentValues, path, value)
     );
+  }
+
+  function moveToValidationTarget(validationResult) {
+    const section = sections[validationResult.stepIndex];
+
+    if (section && Number.isInteger(validationResult.entryIndex)) {
+      const sectionKey = getSectionKey(section);
+      setOpenEntriesBySection((current) => ({
+        ...current,
+        [sectionKey]: current[sectionKey]?.includes(validationResult.entryIndex)
+          ? current[sectionKey]
+          : [...(current[sectionKey] || []), validationResult.entryIndex]
+      }));
+    }
+
+    setValidationError('');
+    setActiveStep(validationResult.stepIndex);
+    setPendingFocusPath(validationResult.fieldPath || '');
   }
 
   function validateRequiredFields() {
@@ -705,10 +1002,13 @@ export default function MultiStepIntakeForm({
           }
 
           for (const entryIndex of populatedEntryIndexes) {
-            if (!hasValue(getValueByPath(values, withArrayIndex(field.path, entryIndex)))) {
+            const fieldPath = withArrayIndex(field.path, entryIndex);
+            if (!hasValue(getValueByPath(values, fieldPath))) {
               return {
                 message: `${field.label} is required in ${section.label} ${entryIndex + 1}.`,
-                stepIndex: sectionIndex
+                stepIndex: sectionIndex,
+                fieldPath,
+                entryIndex
               };
             }
           }
@@ -717,9 +1017,12 @@ export default function MultiStepIntakeForm({
         }
 
         if (!hasValue(getValueByPath(values, field.path))) {
+          const fieldPath = field.path.includes('[]') ? withArrayIndex(field.path, 0) : field.path;
           return {
             message: `${field.label} is required.`,
-            stepIndex: sectionIndex
+            stepIndex: sectionIndex,
+            fieldPath,
+            entryIndex: field.path.includes('[]') ? 0 : undefined
           };
         }
       }
@@ -987,8 +1290,7 @@ export default function MultiStepIntakeForm({
         const validationResult = validateRequiredFields();
 
         if (validationResult) {
-          setValidationError(validationResult.message);
-          setActiveStep(validationResult.stepIndex);
+          moveToValidationTarget(validationResult);
           return;
         }
 

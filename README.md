@@ -123,6 +123,7 @@ Do not add real secrets, default passwords, reset passwords, or temporary bootst
 - `GET /api/cases/:caseNumber/attachments` → list draft attachments
 - `POST /api/cases/:caseNumber/attachments` → upload draft attachments
 - `DELETE /api/cases/:caseNumber/attachments/:attachmentId` → delete draft attachment
+- `GET /api/reference/drug?name=aspirin` → optional external drug reference lookup
 
 Internal reviewer and admin APIs are mounted under `/api/reviewer` and `/api/admin`.
 
@@ -153,6 +154,24 @@ DEFAULT_REVIEWER2_PASSWORD=<local-reviewer2-password>
 ```
 
 The backend fails fast if `SEED_DEV_USERS=true` and any required local password is missing.
+
+## External drug reference lookup
+
+Drug name fields include optional inline suggestions that call the backend route `GET /api/reference/drug?name=<drug>`. This applies to past drug therapy `drugname` fields for the patient and parent, and to the main Drug section `medicinalproduct` field. React never calls public drug APIs directly, and lookup results are not saved to MongoDB or included in adverse event case submission.
+
+The backend integrates two public sources:
+
+- RxNorm / RxNav uses approximate term matching to normalize exact or partial drug names, then returns up to 10 concepts with `rxcui`, normalized `name`, `synonym`, and `termType` where available.
+- openFDA Drug Label searches public drug labels with wildcard prefixes, then returns up to 5 labels with brand/generic/manufacturer/substance metadata plus adverse reaction, warning, and indication text.
+
+Validation rejects missing names and names shorter than 3 characters before any external request is made. The route is rate limited and each external call uses `EXTERNAL_API_TIMEOUT_MS` with a default of 6000 ms. Calls are resolved independently, so RxNorm can return `status: "error"` while openFDA still returns results, or the reverse. Submission remains independent from this reference lookup.
+
+Optional environment variables:
+
+```env
+OPENFDA_API_KEY=
+EXTERNAL_API_TIMEOUT_MS=6000
+```
 
 ## Bootstrap the first admin
 
