@@ -4,6 +4,7 @@ import { ATTACHMENT_TABLE_COLUMNS } from '../constants/tableColumns.js';
 import { BUTTON_LABELS, COMMON_LABELS, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
 import { formatFileSize } from '../utils/formatters.js';
 import { lookupDrugReference } from '../api/referenceApi.js';
+import MeddraTermSearchInput from './MeddraTermSearchInput.jsx';
 
 const FIELD_CONTROL_INPUT =
   'h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60';
@@ -189,8 +190,42 @@ function getTodayDateInputValue() {
   return new Date(now.getTime() - timezoneOffsetMs).toISOString().slice(0, 10);
 }
 
+function getEarliestDateInputValue() {
+  const today = new Date(`${getTodayDateInputValue()}T00:00:00.000Z`);
+  today.setUTCFullYear(today.getUTCFullYear() - 120);
+  return today.toISOString().slice(0, 10);
+}
+
 function isFutureDateInputValue(value) {
   return Boolean(value) && value > getTodayDateInputValue();
+}
+
+function isTooOldDateInputValue(value) {
+  return Boolean(value) && value < getEarliestDateInputValue();
+}
+
+function isValidDateInputValue(value) {
+  if (!value) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function getDateValidationMessage(input) {
+  if (input.validity.badInput || !isValidDateInputValue(input.value)) {
+    return 'Enter a valid date.';
+  }
+
+  if (isFutureDateInputValue(input.value)) {
+    return 'Future dates are not allowed.';
+  }
+
+  if (isTooOldDateInputValue(input.value)) {
+    return 'Dates cannot be earlier than 120 years ago.';
+  }
+
+  return '';
 }
 
 function getRelativeArrayFieldPath(fieldPath) {
@@ -534,10 +569,15 @@ function FieldRenderer({ field, values, onChange }) {
   const value = getValueByPath(values, field.path);
 
   function handleChange(event) {
-    if (field.component === 'date' && isFutureDateInputValue(event.target.value)) {
-      event.target.setCustomValidity('Future dates are not allowed.');
-      event.target.reportValidity();
-      return;
+    if (field.component === 'date') {
+      const dateValidationMessage = getDateValidationMessage(event.target);
+      if (dateValidationMessage) {
+        event.target.setCustomValidity(dateValidationMessage);
+        event.target.reportValidity();
+        return;
+      }
+
+      event.target.setCustomValidity('');
     }
 
     event.target.setCustomValidity('');
@@ -623,8 +663,13 @@ function FieldRenderer({ field, values, onChange }) {
           className={FIELD_CONTROL_INPUT}
           data-field-path={field.path}
           max={getTodayDateInputValue()}
-          onInvalid={(event) => event.target.setCustomValidity('Future dates are not allowed.')}
-          onInput={(event) => event.target.setCustomValidity('')}
+          min={getEarliestDateInputValue()}
+          onInvalid={(event) => {
+            event.target.setCustomValidity(getDateValidationMessage(event.target) || 'Enter a valid date.');
+          }}
+          onInput={(event) => {
+            event.target.setCustomValidity(getDateValidationMessage(event.target));
+          }}
           type="date"
           value={formatDateInputValue(value)}
           onChange={handleChange}
@@ -647,6 +692,22 @@ function FieldRenderer({ field, values, onChange }) {
           onChange={handleChange}
         />
       </label>
+    );
+  }
+
+  if (field.component === 'meddra-term-search') {
+    return (
+      <div className={`${fieldWrapperClass(field)} relative`}>
+        <FieldLabel field={field} />
+        <MeddraTermSearchInput
+          fieldPath={field.path}
+          label={field.label}
+          lookupType={field.lookupType || 'reaction'}
+          onChange={onChange}
+          required={isFieldRequired(field)}
+          value={value}
+        />
+      </div>
     );
   }
 

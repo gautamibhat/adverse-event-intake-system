@@ -125,10 +125,6 @@
     @apply h-full min-h-0 overflow-hidden;
   }
 
-  .settings-page {
-    @apply h-full min-h-0 overflow-auto pr-1;
-  }
-
   .reviewer-detail-page {
     @apply h-full min-h-0 overflow-auto pr-1;
   }
@@ -171,14 +167,6 @@
     @apply border-primary bg-primary text-primary-foreground;
   }
 
-  .metric-grid {
-    @apply grid shrink-0 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6;
-  }
-
-  .metric-link {
-    @apply text-card-foreground hover:no-underline;
-  }
-
   .field {
     @apply flex flex-col gap-2 text-sm font-medium text-foreground;
   }
@@ -192,8 +180,7 @@
   }
 
   .actions,
-  .row-actions,
-  .form-actions {
+  .row-actions{
     @apply flex flex-wrap items-center gap-3;
   }
 
@@ -289,13 +276,7 @@
     @apply w-full max-w-2xl;
   }
 
-  .settings-grid,
-  .form-grid,
   .admin-form {
     @apply grid gap-4 sm:grid-cols-2 xl:grid-cols-3;
-  }
-
-  .settings-card {
-    @apply shrink-0;
   }
 }

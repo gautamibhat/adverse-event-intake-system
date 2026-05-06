@@ -1,5 +1,6 @@
 import { AppError } from '../utils/appError.js';
 import { lookupDrugReference } from '../services/externalDrugService.js';
+import { searchMeddraTerms } from '../services/meddraTermService.js';
 
 const MIN_DRUG_NAME_LENGTH = 3;
 
@@ -16,6 +17,23 @@ export async function lookupDrug(req, res, next) {
     }
 
     res.json(await lookupDrugReference(name));
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function lookupMeddraTerms(req, res, next) {
+  try {
+    const data = await searchMeddraTerms({
+      query: req.query?.q,
+      lookupType: req.query?.type,
+      limit: req.query?.limit
+    });
+
+    res.json({
+      success: true,
+      data
+    });
   } catch (error) {
     next(error);
   }
