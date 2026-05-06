@@ -14,7 +14,6 @@ import { queryKeys } from '../query/queryKeys.js';
 import { formatDate } from '../utils/formatters.js';
 import {
   getCompletionLabel,
-  joinOrFallback,
   REVIEWER_CASE_PAGE_SIZE,
   REVIEWER_QUICK_FILTERS,
   REVIEWER_STATUS_OPTIONS

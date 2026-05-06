@@ -7,6 +7,7 @@ import caseRoutes from './routes/caseRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import reviewerRoutes from './routes/reviewerRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import referenceRoutes from './routes/referenceRoutes.js';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import fs from 'fs';
@@ -44,6 +45,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/cases', caseRoutes);
 app.use('/api/reviewer', reviewerRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/reference', referenceRoutes);
 
 if (fs.existsSync(frontendBuildPath)) {
   app.use(express.static(frontendBuildPath));

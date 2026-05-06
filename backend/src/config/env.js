@@ -54,6 +54,16 @@ function parseDurationSeconds(value, fallbackSeconds) {
   return amount * multipliers[unit];
 }
 
+function parsePositiveInteger(value, fallback) {
+  const parsedValue = Number(value);
+
+  if (!Number.isInteger(parsedValue) || parsedValue <= 0) {
+    return fallback;
+  }
+
+  return parsedValue;
+}
+
 function validateAuthSecret(value) {
   const authSecret = String(value || '').trim();
 
@@ -106,6 +116,8 @@ export const env = {
   ),
   jsonBodyLimit: process.env.JSON_BODY_LIMIT ?? '1mb',
   uploadDir: process.env.UPLOAD_DIR ?? 'uploads',
+  openFdaApiKey: process.env.OPENFDA_API_KEY ?? '',
+  externalApiTimeoutMs: parsePositiveInteger(process.env.EXTERNAL_API_TIMEOUT_MS, 6000),
   seedDevUsers: process.env.SEED_DEV_USERS === 'true',
   defaultAdminEmail: process.env.DEFAULT_ADMIN_EMAIL ?? 'admin@example.com',
   defaultAdminPassword: process.env.DEFAULT_ADMIN_PASSWORD ?? '',

@@ -109,6 +109,70 @@ AE Assist supports three role categories:
 - `admin`: internal user who manages users, settings, case assignment, form configuration, and audit records.
 
 Consumers do not need an account. Internal reviewer and admin routes are protected by role-aware middleware.
+---
+
+## Minimal API endpoints
+
+- `GET /api/auth/me` → current user, permissions, and navigation config
+- `POST /api/auth/login` → internal user login
+- `POST /api/auth/logout` → revoke stored refresh token and clear refresh cookie
+- `GET /api/cases/ae-case-form-config` → public intake config
+- `POST /api/cases/draft` → public create draft case
+- `POST /api/cases/draft/retrieve` → retrieve a draft with case number and draft token
+- `PUT /api/cases/:caseNumber` → public save intake sections
+- `POST /api/cases/:caseNumber/submit` → public submit case
+- `GET /api/cases/:caseNumber/attachments` → list draft attachments
+- `POST /api/cases/:caseNumber/attachments` → upload draft attachments
+- `DELETE /api/cases/:caseNumber/attachments/:attachmentId` → delete draft attachment
+- `GET /api/reference/drug?name=aspirin` → optional external drug reference lookup
+
+Internal reviewer and admin APIs are mounted under `/api/reviewer` and `/api/admin`.
+
+Consumers/reporters do not need an account to submit adverse event reports. Internal areas use short-lived access tokens plus an HttpOnly refresh cookie. Refresh tokens are stored server-side as hashes, rotated on refresh, and revoked on logout.
+
+Role values are defined in `backend/src/constants/auth.js`:
+
+- `consumer`
+- `reviewer`
+- `admin`
+
+Optional development login users can be seeded into MongoDB on backend startup with `SEED_DEV_USERS=true`. Demo emails are non-secret placeholders:
+
+- `admin@example.com`
+- `reviewer@example.com`
+- `reviewer2@example.com`
+
+Passwords are never provided by shared env files. To enable local development seeding, set these values only in `backend/.env`:
+
+```env
+SEED_DEV_USERS=true
+DEFAULT_ADMIN_EMAIL=admin@example.com
+DEFAULT_ADMIN_PASSWORD=<local-admin-password>
+DEFAULT_REVIEWER_EMAIL=reviewer@example.com
+DEFAULT_REVIEWER_PASSWORD=<local-reviewer-password>
+DEFAULT_REVIEWER2_EMAIL=reviewer2@example.com
+DEFAULT_REVIEWER2_PASSWORD=<local-reviewer2-password>
+```
+
+The backend fails fast if `SEED_DEV_USERS=true` and any required local password is missing.
+
+## External drug reference lookup
+
+Drug name fields include optional inline suggestions that call the backend route `GET /api/reference/drug?name=<drug>`. This applies to past drug therapy `drugname` fields for the patient and parent, and to the main Drug section `medicinalproduct` field. React never calls public drug APIs directly, and lookup results are not saved to MongoDB or included in adverse event case submission.
+
+The backend integrates two public sources:
+
+- RxNorm / RxNav uses approximate term matching to normalize exact or partial drug names, then returns up to 10 concepts with `rxcui`, normalized `name`, `synonym`, and `termType` where available.
+- openFDA Drug Label searches public drug labels with wildcard prefixes, then returns up to 5 labels with brand/generic/manufacturer/substance metadata plus adverse reaction, warning, and indication text.
+
+Validation rejects missing names and names shorter than 3 characters before any external request is made. The route is rate limited and each external call uses `EXTERNAL_API_TIMEOUT_MS` with a default of 6000 ms. Calls are resolved independently, so RxNorm can return `status: "error"` while openFDA still returns results, or the reverse. Submission remains independent from this reference lookup.
+
+Optional environment variables:
+
+```env
+OPENFDA_API_KEY=
+EXTERNAL_API_TIMEOUT_MS=6000
+```
 
 ## Internal User Setup
 
