@@ -200,24 +200,11 @@ async function createDraftCase() {
 
 export async function saveDraftIntake(payload = {}) {
   const draft = await createDraftCase();
-  var caseDoc = draft.caseDoc;
+  const caseDoc = await saveDraftPayload(draft.caseDoc, payload);
 
   if (!caseDoc) {
     throw new AppError('Failed to create draft case', 500);
   }
-
-  caseDoc = await updateCaseWithPayload(caseDoc, payload);
-
-  await caseDoc.save();
-
-  await writeAuditLog({
-    caseId: caseDoc._id,
-    actorRole: 'consumer',
-    action: 'draft_saved',
-    metadata: {
-      status: getPublicStatus(caseDoc)
-    }
-  });
 
   return {
     case: toSafeCaseResponse(caseDoc),
@@ -226,22 +213,33 @@ export async function saveDraftIntake(payload = {}) {
 }
 
 export async function updateSavedDraft(caseId = '', payload = {}, draftToken = '') {
-  var caseDoc = await getDraftCaseWithToken(caseId, draftToken);
+  const caseDoc = await saveDraftPayload(
+    await getDraftCaseWithToken(caseId, draftToken),
+    payload
+  );
 
-  caseDoc = await updateCaseWithPayload(caseDoc, payload);
+  return toSafeCaseResponse(caseDoc);
+}
 
-  await caseDoc.save();
+async function saveDraftPayload(caseDoc, payload) {
+  if (!caseDoc) {
+    return null;
+  }
+
+  const updatedCaseDoc = await updateCaseWithPayload(caseDoc, payload);
+
+  await updatedCaseDoc.save();
 
   await writeAuditLog({
-    caseId: caseDoc._id,
+    caseId: updatedCaseDoc._id,
     actorRole: 'consumer',
     action: 'draft_saved',
     metadata: {
-      status: getPublicStatus(caseDoc)
+      status: getPublicStatus(updatedCaseDoc)
     }
   });
 
-  return toSafeCaseResponse(caseDoc);
+  return updatedCaseDoc;
 }
 
 export async function submitCase(caseId = '', payload = {}, draftToken = '') {
