@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { lookupDrugReference } from '../api/referenceApi.js';
 import { FORM_FALLBACK_LABELS } from '../constants/formText.js';
+import { isFieldRequired } from '../utils/formFieldUtils.js';
 import { getValueByPath } from '../utils/formPathUtils.js';
 import MeddraTermSearchInput from './MeddraTermSearchInput.jsx';
 
@@ -103,15 +104,6 @@ function getDateValidationMessage(input) {
   }
 
   return '';
-}
-
-function isFieldRequired(field) {
-  if (field.required === true || field.required === 1) return true;
-  if (typeof field.required === 'string') {
-    const normalized = field.required.trim().toLowerCase();
-    return normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'y';
-  }
-  return false;
 }
 
 function FieldLabel({ field }) {

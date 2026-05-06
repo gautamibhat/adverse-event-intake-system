@@ -36,11 +36,6 @@ function sanitizeFileName(fileName = '') {
   return path.basename(fileName).replace(/[^\w.\- ]+/g, '_').replace(/^\.+/, '').trim();
 }
 
-function getExtension(fileName = '') {
-  const extension = path.extname(fileName).slice(1).toLowerCase();
-  return extension === 'jpeg' ? 'jpg' : extension;
-}
-
 function hasSignature(buffer, signatures = []) {
   return signatures.some((signature) =>
     buffer.length >= signature.length &&

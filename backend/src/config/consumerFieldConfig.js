@@ -1025,8 +1025,7 @@ export const aeCaseFormConfig = {
           label: "Start date",
           path: "parent.parentmedicalhistory[].medicalstartdate",
           dataType: "date",
-          component: "date",
-          // dateFormatField: "medicalstartdateformat"
+          component: "date"
         },
         {
           name: "medicalcontinue",
@@ -1041,8 +1040,7 @@ export const aeCaseFormConfig = {
           label: "End date",
           path: "parent.parentmedicalhistory[].medicalenddate",
           dataType: "date",
-          component: "date",
-          // dateFormatField: "medicalenddateformat"
+          component: "date"
         },
         {
           name: "medicalcomment",
@@ -1073,16 +1071,14 @@ export const aeCaseFormConfig = {
           label: "Start date",
           path: "parent.parentpastdrugtherapy[].drugstartdate",
           dataType: "date",
-          component: "date",
-          // dateFormatField: "drugstartdateformat"
+          component: "date"
         },
         {
           name: "drugenddate",
           label: "End date",
           path: "parent.parentpastdrugtherapy[].drugenddate",
           dataType: "date",
-          component: "date",
-          // dateFormatField: "drugenddateformat"
+          component: "date"
         },
         {
           name: "drugindication",

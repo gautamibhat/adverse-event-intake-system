@@ -4,23 +4,9 @@ import { AppError } from '../utils/appError.js';
 import { writeAuditLog } from './auditService.js';
 import { validateCaseForSubmission } from './caseValidationService.js';
 import { computeCaseReadinessStatus } from './caseStatusService.js';
+import { CASE_WRITABLE_SECTIONS } from '../constants/caseWritableSections.js';
 import { CASE_READINESS_STATUS, CASE_STATUS_MAP } from '../constants/referenceData.js';
 import { getSystemSettings } from './systemSettingsService.js';
-
-const CASE_WRITABLE_SECTIONS = [
-  'safetyreport',
-  'primarysource',
-  'patient',
-  'patientmedicalhistory',
-  'patientpastdrugtherapy',
-  'patientdeath',
-  'parent',
-  'reaction',
-  'drugs',
-  'test',
-  'summary',
-  'consent'
-];
 
 const SYSTEM_FIELDS = new Set([
   '_id',

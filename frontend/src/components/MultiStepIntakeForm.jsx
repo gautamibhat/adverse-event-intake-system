@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FORM_STATIC_LABELS } from '../constants/formText.js';
 import { BUTTON_LABELS } from '../constants/uiLabels.js';
+import { hasReadinessValue, isFieldRequired } from '../utils/formFieldUtils.js';
 import {
   getArrayByPath,
   getValueByPath,
@@ -72,48 +73,10 @@ function hasValue(value) {
   return Boolean(value);
 }
 
-function isFieldRequired(field) {
-  if (field.required === true || field.required === 1) return true;
-  if (typeof field.required === 'string') {
-    const normalized = field.required.trim().toLowerCase();
-    return normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'y';
-  }
-  return false;
-}
-
 function hasAnyValueInEntry(values, section, entryIndex) {
   return section.fields.some((field) =>
     hasValue(getValueByPath(values, withArrayIndex(field.path, entryIndex)))
   );
-}
-
-function hasReadinessValue(value, unknownValues = []) {
-  if (value === undefined || value === null) return false;
-
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
-    const blockedValues = new Set([
-      '',
-      'unknown',
-      'not specified',
-      ...unknownValues.map((item) => String(item).trim().toLowerCase())
-    ]);
-    return !blockedValues.has(normalized);
-  }
-
-  if (typeof value === 'number') {
-    return Number.isFinite(value);
-  }
-
-  if (typeof value === 'boolean') {
-    return true;
-  }
-
-  if (value instanceof Date) {
-    return !Number.isNaN(value.getTime());
-  }
-
-  return true;
 }
 
 export default function MultiStepIntakeForm({

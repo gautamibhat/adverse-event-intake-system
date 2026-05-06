@@ -7,42 +7,35 @@ import { queryKeys } from '../query/queryKeys.js';
 import { formatDate } from '../utils/formatters.js';
 import MetricGrid from '../components/MetricGrid.jsx';
 
-
 const METRIC_CARDS_CONFIG = [
   {
     getValue: (dashboard) => dashboard?.users?.total ?? 0,
     label: 'Total users',
-    // hint: 'View all users',
     to: '/admin/users',
   },
   {
     getValue: (dashboard) => dashboard?.users?.active ?? 0,
     label: 'Active users',
-    // hint: 'View active users',
     to: '/admin/users?status=active'
   },
   {
     getValue: (dashboard) => dashboard?.cases?.total ?? 0,
     label: 'Total cases',
-    // hint: 'View all cases',
     to: '/admin/cases'
   },
   {
     getValue: (dashboard) => dashboard?.cases?.draft ?? 0,
     label: 'Draft cases',
-    // hint: 'View draft cases',
     to: '/admin/cases?status=draft'
   },
   {
     getValue: (dashboard) => dashboard?.cases?.submitted ?? 0,
     label: 'Submitted cases',
-    // hint: 'View submitted cases',
     to: '/admin/cases?status=submitted'
   },
   {
     getValue: (dashboard) => dashboard?.cases?.underReview ?? 0,
     label: 'Assigned cases',
-    // hint: 'View assigned cases',
     to: '/admin/cases?assignment=assigned'
   }
 ];
@@ -58,9 +51,9 @@ export default function AdminHomePage() {
   });
   const errorMessage = error?.response?.data?.message || (error ? 'Unable to load admin dashboard.' : '');
   const metricCards = METRIC_CARDS_CONFIG.map(({ getValue, ...card }) => ({
-  ...card,
-  value: getValue(dashboard),
-}));
+    ...card,
+    value: getValue(dashboard)
+  }));
 
   if (isLoading) {
     return <section className="card">{LOADING_TEXT.dashboard}</section>;
@@ -87,7 +80,6 @@ export default function AdminHomePage() {
                 <th>{AUDIT_LOG_TABLE_COLUMNS.date}</th>
                 <th>{AUDIT_LOG_TABLE_COLUMNS.actor}</th>
                 <th>{AUDIT_LOG_TABLE_COLUMNS.action}</th>
-                
               </tr>
             </thead>
             <tbody>
@@ -96,7 +88,6 @@ export default function AdminHomePage() {
                   <td>{formatDate(log.createdAt)}</td>
                   <td>{log.actor?.name || log.actor?.role || 'System'}</td>
                   <td>{log.action}</td>
-                  
                 </tr>
               ))}
               {dashboard?.recentActivity?.length ? null : (

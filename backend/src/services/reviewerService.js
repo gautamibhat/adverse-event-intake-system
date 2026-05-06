@@ -6,6 +6,7 @@ import { Case } from '../models/Case.js';
 import { FollowUpRequest } from '../models/FollowUpRequest.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { AppError } from '../utils/appError.js';
+import { escapeRegExp, getPagination } from '../utils/queryUtils.js';
 import { CASE_READINESS_STATUS, CASE_STATUS_MAP, caseFollowUpStatusMap } from '../constants/referenceData.js';
 import { writeAuditLog } from './auditService.js';
 import { validateCase } from './caseValidationService.js';
@@ -82,8 +83,7 @@ export async function listReviewerCases({
   followUpPending = false,
   actor = null
 } = {}) {
-  const cleanPage = Math.max(Number(page) || 1, 1);
-  const cleanLimit = Math.min(Math.max(Number(limit) || 20, 1), MAX_PAGE_SIZE);
+  const { cleanPage, cleanLimit } = getPagination({ page, limit, maxLimit: MAX_PAGE_SIZE });
   const query = getReviewerVisibilityQuery();
 
   if (status && REVIEWER_STATUS_FILTERS.includes(status)) {
@@ -129,7 +129,7 @@ export async function listReviewerCases({
   }
 
   if (search) {
-    const pattern = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const pattern = new RegExp(escapeRegExp(search), 'i');
     query.$and = [
       ...(query.$and || []),
       {
