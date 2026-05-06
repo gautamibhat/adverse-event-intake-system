@@ -1,9 +1,17 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, PencilLine, UserRound } from 'lucide-react';
 
-export default function LandingOptionCard({ description, footer, label, onClick, to, variant = 'secondary' }) {
+export default function LandingOptionCard({
+  description,
+  footer,
+  icon: IconProp,
+  label,
+  onClick,
+  to,
+  variant = 'secondary'
+}) {
   const isPrimary = variant === 'primary';
-  const Icon = isPrimary ? PencilLine : UserRound;
+  const Icon = IconProp ?? (isPrimary ? PencilLine : UserRound);
   const className =
     'group grid min-h-[11.5rem] grid-cols-1 gap-5 rounded-2xl border border-border bg-card/90 p-6 text-card-foreground shadow-sm backdrop-blur transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:grid-cols-[minmax(0,7.25rem)_1fr] sm:p-7';
   const ctaClass = [
@@ -19,7 +27,7 @@ export default function LandingOptionCard({ description, footer, label, onClick,
     </Link>
   ) : (
     <span className={ctaClass}>
-      {isPrimary ? 'Start report' : 'Sign in'}
+      {onClick ? 'Sign in' : isPrimary ? 'Start report' : 'Sign in'}
       <ArrowRight className="h-5 w-5" aria-hidden="true" />
     </span>
   );

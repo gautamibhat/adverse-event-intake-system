@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import MultiStepIntakeForm from '../components/MultiStepIntakeForm.jsx';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../api/caseApi.js';
 import { BUTTON_LABELS, COMMON_LABELS, LOADING_TEXT } from '../constants/uiLabels.js';
 import { queryKeys } from '../query/queryKeys.js';
+import { isIntakeFieldRequired } from '../utils/formFieldRequired.js';
 
 function getEmptyValue(field) {
   if (field.dataType === 'boolean') return null;
@@ -57,6 +58,24 @@ function setValueByConfigPath(target, configPath, value) {
 
     current = current[part];
   });
+}
+
+// Aligns `field.required` with admin Form Config (`/admin/form-config`) and intake validation.
+function normalizeIntakeFormConfig(config) {
+  if (!config?.sections) {
+    return config;
+  }
+
+  return {
+    ...config,
+    sections: config.sections.map((section) => ({
+      ...section,
+      fields: (section.fields || []).map((field) => ({
+        ...field,
+        required: isIntakeFieldRequired(field)
+      }))
+    }))
+  };
 }
 
 function buildInitialValuesFromConfig(config) {
@@ -119,6 +138,10 @@ export default function ConsumerWizardPage() {
     queryKey: queryKeys.case.formConfig(),
     queryFn: getAeCaseFormConfig
   });
+  const intakeFormConfig = useMemo(
+    () => (formConfig ? normalizeIntakeFormConfig(formConfig) : null),
+    [formConfig]
+  );
   const createDraftMutation = useMutation({
     mutationFn: createAndSaveDraftCase,
     onSuccess: async () => {
@@ -172,10 +195,10 @@ export default function ConsumerWizardPage() {
     (formConfigError ? 'Unable to load form configuration.' : '');
 
   useEffect(() => {
-    if (formConfig && !initialValues) {
-      setInitialValues(buildInitialValuesFromConfig(formConfig));
+    if (intakeFormConfig && !initialValues) {
+      setInitialValues(buildInitialValuesFromConfig(intakeFormConfig));
     }
-  }, [formConfig, initialValues]);
+  }, [intakeFormConfig, initialValues]);
 
   useEffect(() => {
     if (restoredDraft) {
@@ -198,8 +221,8 @@ export default function ConsumerWizardPage() {
     setStatus('');
     setLocalError('');
 
-    if (formConfig) {
-      setInitialValues(buildInitialValuesFromConfig(formConfig));
+    if (intakeFormConfig) {
+      setInitialValues(buildInitialValuesFromConfig(intakeFormConfig));
     }
   }
 
@@ -343,9 +366,15 @@ export default function ConsumerWizardPage() {
     }
   }
 
+  const formReady = flowMode === 'form' && intakeFormConfig && initialValues;
+
   return (
-    <div className="-mx-4 h-full min-h-0 w-auto bg-muted/20 sm:-mx-6 lg:-mx-8">
-      <div className="mx-auto flex w-full max-w-none flex-col gap-2 px-2 py-2 sm:px-3 lg:px-4">
+    <div
+      className={`-mx-4 flex h-full min-h-0 w-auto flex-col bg-muted/20 sm:-mx-6 lg:-mx-8 ${formReady ? 'min-h-0 overflow-hidden' : ''}`}
+    >
+      <div
+        className={`mx-auto flex w-full max-w-none flex-col px-2 sm:px-3 lg:px-4 ${formReady ? 'min-h-0 flex-1 gap-0 overflow-hidden py-0' : 'gap-2 py-2'}`}
+      >
         {draftModalOpen ? (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm">
             <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-lg">
@@ -405,7 +434,7 @@ export default function ConsumerWizardPage() {
           </div>
         ) : null}
 
-      {flowMode !== 'form' ? (
+        {flowMode !== 'form' ? (
           <section className="space-y-2 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
             <strong className="text-sm font-semibold text-foreground">Save this case ID and draft token.</strong>
             <p className="text-sm text-muted-foreground">
@@ -432,12 +461,12 @@ export default function ConsumerWizardPage() {
                 <span className="text-xs font-medium text-muted-foreground">Draft token</span>
                 <div className="mt-1 flex items-center gap-2">
                   <code className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap rounded bg-muted px-2 py-1 text-xs text-foreground">
-                  {draftToken}
+                    {draftToken}
                   </code>
                   <button
                     className="h-8 rounded-md border border-border bg-background px-3 text-xs text-primary hover:bg-muted"
                     type="button"
-                  onClick={() => copyText(draftToken)}
+                    onClick={() => copyText(draftToken)}
                   >
                     {BUTTON_LABELS.copy}
                   </button>
@@ -453,14 +482,14 @@ export default function ConsumerWizardPage() {
           </p>
         ) : null}
 
-        {flowMode !== 'form' ? null : !formConfig || !initialValues ? (
+        {flowMode !== 'form' ? null : !intakeFormConfig || !initialValues ? (
           <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
             <p className="text-sm text-muted-foreground">{LOADING_TEXT.form}</p>
           </section>
         ) : (
-          <div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <MultiStepIntakeForm
-              config={formConfig}
+              config={intakeFormConfig}
               initialValues={initialValues}
               pending={pending}
               caseStatus={status}

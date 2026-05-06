@@ -1,14 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ChevronRight, Paperclip } from 'lucide-react';
 import { FORM_FALLBACK_LABELS, FORM_HELPER_TEXT, FORM_STATIC_LABELS, FORM_STATUS_MESSAGES, FORM_VALIDATION_MESSAGES } from '../constants/formText.js';
 import { ATTACHMENT_TABLE_COLUMNS } from '../constants/tableColumns.js';
 import { BUTTON_LABELS, COMMON_LABELS, PLACEHOLDER_TEXT } from '../constants/uiLabels.js';
 import { formatFileSize } from '../utils/formatters.js';
+import { isIntakeFieldRequired } from '../utils/formFieldRequired.js';
 
 const FIELD_CONTROL_INPUT =
   'h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60';
 
 const FIELD_CONTROL_TEXTAREA =
   'min-h-24 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60';
+
+function IntakeProgressFill({ percent }) {
+  const widthPercent = Math.min(100, Math.max(0, Number(percent) || 0));
+  return (
+    <div
+      className="h-full rounded-full bg-primary transition-all"
+      style={{ width: `${widthPercent}%` }}
+    />
+  );
+}
 
 function isLongTextField(field) {
   const path = field.path || '';
@@ -29,6 +41,15 @@ function isLongTextField(field) {
 
 function fieldWrapperClass(field) {
   return `flex flex-col space-y-1.5${isLongTextField(field) ? ' md:col-span-2 xl:col-span-3' : ''}`;
+}
+
+function intakeStepSidebarIcon(step, isActive) {
+  const tone = isActive ? 'text-primary-foreground/85' : 'text-muted-foreground opacity-80';
+  const toneSubtle = isActive ? 'text-primary-foreground/75' : 'text-muted-foreground opacity-60';
+  if (step.id === 'attachments') {
+    return <Paperclip className={`h-3.5 w-3.5 shrink-0 ${tone}`} aria-hidden />;
+  }
+  return <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${toneSubtle}`} aria-hidden />;
 }
 
 function parsePathSegment(rawPart) {
@@ -242,15 +263,6 @@ function hasValue(value) {
   return Boolean(value);
 }
 
-function isFieldRequired(field) {
-  if (field.required === true || field.required === 1) return true;
-  if (typeof field.required === 'string') {
-    const normalized = field.required.trim().toLowerCase();
-    return normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'y';
-  }
-  return false;
-}
-
 function hasAnyValueInEntry(values, section, entryIndex) {
   return section.fields.some((field) =>
     hasValue(getValueByPath(values, withArrayIndex(field.path, entryIndex)))
@@ -286,6 +298,94 @@ function hasReadinessValue(value, unknownValues = []) {
   return true;
 }
 
+// Mirrors backend config-required checks (caseValidationService).
+function requiredFieldSatisfied(field, rawValue) {
+  if (field.dataType === 'boolean') {
+    return rawValue !== null && rawValue !== undefined;
+  }
+  if (typeof rawValue === 'number') {
+    return Number.isFinite(rawValue);
+  }
+  if (rawValue instanceof Date && !Number.isNaN(rawValue.getTime())) {
+    return true;
+  }
+  if (typeof rawValue === 'string') {
+    return hasReadinessValue(rawValue);
+  }
+  return hasReadinessValue(rawValue);
+}
+
+function requiredIndicator(field) {
+  if (!isIntakeFieldRequired(field)) {
+    return null;
+  }
+  return (
+    <abbr className="ml-0.5 shrink-0 cursor-help font-semibold text-red-600 no-underline dark:text-red-400" title="Required">
+      *
+    </abbr>
+  );
+}
+
+function validateSectionAtIndex(sectionIndex, values, sections) {
+  const section = sections[sectionIndex];
+  if (!section) {
+    return null;
+  }
+
+  for (const field of section.fields || []) {
+    if (!isIntakeFieldRequired(field)) {
+      continue;
+    }
+
+    if (section.repeatable) {
+      const entries = getArrayByPath(values, section.modelPath);
+      const populatedEntryIndexes = entries
+        .map((_entry, entryIndex) => entryIndex)
+        .filter((entryIndex) => hasAnyValueInEntry(values, section, entryIndex));
+
+      if (!populatedEntryIndexes.length) {
+        continue;
+      }
+
+      for (const entryIndex of populatedEntryIndexes) {
+        const path = withArrayIndex(field.path, entryIndex);
+        if (!requiredFieldSatisfied(field, getValueByPath(values, path))) {
+          return {
+            message: `${field.label} is required in ${section.label} ${entryIndex + 1}.`,
+            stepIndex: sectionIndex
+          };
+        }
+      }
+
+      continue;
+    }
+
+    if (section.parentSection) {
+      const parentEntries = getArrayByPath(values, section.parentSection);
+      for (let entryIndex = 0; entryIndex < parentEntries.length; entryIndex += 1) {
+        const path = withArrayIndex(field.path, entryIndex);
+        if (!requiredFieldSatisfied(field, getValueByPath(values, path))) {
+          return {
+            message: `${field.label} is required in ${section.label} (record ${entryIndex + 1}).`,
+            stepIndex: sectionIndex
+          };
+        }
+      }
+
+      continue;
+    }
+
+    if (!requiredFieldSatisfied(field, getValueByPath(values, field.path))) {
+      return {
+        message: `${field.label} is required.`,
+        stepIndex: sectionIndex
+      };
+    }
+  }
+
+  return null;
+}
+
 function getValuesByConfigPath(source, configPath) {
   const results = [];
 
@@ -314,6 +414,7 @@ function getValuesByConfigPath(source, configPath) {
 
 function FieldRenderer({ field, values, onChange }) {
   const value = getValueByPath(values, field.path);
+  const required = isIntakeFieldRequired(field);
 
   function handleChange(event) {
     const nextValue = normalizeInputValue(field, event.target.value);
@@ -323,9 +424,17 @@ function FieldRenderer({ field, values, onChange }) {
   if (field.component === 'dropdown') {
     return (
       <label className={fieldWrapperClass(field)}>
-        <span className="text-sm font-medium text-foreground">{field.label}</span>
+        <span className="text-sm font-medium text-foreground">
+          {field.label}
+          {requiredIndicator(field)}
+        </span>
 
-        <select className={FIELD_CONTROL_INPUT} value={value} onChange={handleChange}>
+        <select
+          aria-required={required}
+          className={FIELD_CONTROL_INPUT}
+          value={value}
+          onChange={handleChange}
+        >
           <option value="">{FORM_FALLBACK_LABELS.select}</option>
 
           {(field.options || []).map((option) => {
@@ -349,9 +458,13 @@ function FieldRenderer({ field, values, onChange }) {
   if (field.component === 'radio') {
     return (
       <fieldset
+        aria-required={required}
         className={`flex flex-col gap-3${isLongTextField(field) ? ' md:col-span-2 xl:col-span-3' : ''}`}
       >
-        <legend className="text-sm font-medium text-foreground">{field.label}</legend>
+        <legend className="text-sm font-medium text-foreground">
+          {field.label}
+          {requiredIndicator(field)}
+        </legend>
 
         {(field.options || []).map((option) => {
           const optionValue =
@@ -381,9 +494,13 @@ function FieldRenderer({ field, values, onChange }) {
   if (field.component === 'date') {
     return (
       <label className={fieldWrapperClass(field)}>
-        <span className="text-sm font-medium text-foreground">{field.label}</span>
+        <span className="text-sm font-medium text-foreground">
+          {field.label}
+          {requiredIndicator(field)}
+        </span>
 
         <input
+          aria-required={required}
           className={FIELD_CONTROL_INPUT}
           type="date"
           value={formatDateInputValue(value)}
@@ -396,9 +513,13 @@ function FieldRenderer({ field, values, onChange }) {
   if (field.component === 'number') {
     return (
       <label className={fieldWrapperClass(field)}>
-        <span className="text-sm font-medium text-foreground">{field.label}</span>
+        <span className="text-sm font-medium text-foreground">
+          {field.label}
+          {requiredIndicator(field)}
+        </span>
 
         <input
+          aria-required={required}
           className={FIELD_CONTROL_INPUT}
           type="number"
           value={value}
@@ -411,9 +532,13 @@ function FieldRenderer({ field, values, onChange }) {
   if (field.component === 'text' && isLongTextField(field)) {
     return (
       <label className={fieldWrapperClass(field)}>
-        <span className="text-sm font-medium text-foreground">{field.label}</span>
+        <span className="text-sm font-medium text-foreground">
+          {field.label}
+          {requiredIndicator(field)}
+        </span>
 
         <textarea
+          aria-required={required}
           className={FIELD_CONTROL_TEXTAREA}
           rows={6}
           value={value}
@@ -425,9 +550,13 @@ function FieldRenderer({ field, values, onChange }) {
 
   return (
     <label className={fieldWrapperClass(field)}>
-      <span className="text-sm font-medium text-foreground">{field.label}</span>
+      <span className="text-sm font-medium text-foreground">
+        {field.label}
+        {requiredIndicator(field)}
+      </span>
 
       <input
+        aria-required={required}
         className={FIELD_CONTROL_INPUT}
         type="text"
         value={value}
@@ -446,7 +575,8 @@ function AttachmentStep({
   onEnsureDraft,
   onUploadAttachments,
   onDeleteAttachment,
-  onAttachmentsChange
+  onAttachmentsChange,
+  embedded = false
 }) {
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [metadata, setMetadata] = useState({
@@ -511,14 +641,8 @@ function AttachmentStep({
     }
   }
 
-  return (
-    <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-      <div className="mb-6 border-b border-border pb-4">
-        <p className="text-sm font-medium text-muted-foreground">Optional</p>
-        <h3 className="mt-1 text-lg font-semibold text-foreground">{FORM_STATIC_LABELS.supportingDocuments}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{FORM_HELPER_TEXT.supportingDocuments}</p>
-      </div>
-
+  const inner = (
+    <>
       {error ? <p className="error">{error}</p> : null}
       {status ? <p className="success">{status}</p> : null}
 
@@ -625,6 +749,22 @@ function AttachmentStep({
           </tbody>
         </table>
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return inner;
+  }
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+      <div className="mb-6 border-b border-border pb-4">
+        <p className="text-sm font-medium text-muted-foreground">Optional</p>
+        <h3 className="mt-1 text-lg font-semibold text-foreground">{FORM_STATIC_LABELS.supportingDocuments}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{FORM_HELPER_TEXT.supportingDocuments}</p>
+      </div>
+
+      {inner}
     </section>
   );
 }
@@ -687,45 +827,40 @@ export default function MultiStepIntakeForm({
 
   function validateRequiredFields() {
     for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex += 1) {
-      const section = sections[sectionIndex];
-      for (const field of section.fields) {
-        if (field.enabled === false || !isFieldRequired(field)) {
-          continue;
-        }
-
-        if (section.repeatable) {
-          const entries = getArrayByPath(values, section.modelPath);
-          const populatedEntryIndexes = entries
-            .map((_entry, entryIndex) => entryIndex)
-            .filter((entryIndex) => hasAnyValueInEntry(values, section, entryIndex));
-
-          // Untouched repeatable sections are allowed; validate only populated entries.
-          if (!populatedEntryIndexes.length) {
-            continue;
-          }
-
-          for (const entryIndex of populatedEntryIndexes) {
-            if (!hasValue(getValueByPath(values, withArrayIndex(field.path, entryIndex)))) {
-              return {
-                message: `${field.label} is required in ${section.label} ${entryIndex + 1}.`,
-                stepIndex: sectionIndex
-              };
-            }
-          }
-
-          continue;
-        }
-
-        if (!hasValue(getValueByPath(values, field.path))) {
-          return {
-            message: `${field.label} is required.`,
-            stepIndex: sectionIndex
-          };
-        }
+      const sectionError = validateSectionAtIndex(sectionIndex, values, sections);
+      if (sectionError) {
+        return sectionError;
       }
     }
-
     return null;
+  }
+
+  function attemptGoToStep(nextIndex) {
+    if (nextIndex <= activeStep) {
+      setValidationError('');
+      setActiveStep(nextIndex);
+      return;
+    }
+    for (let i = activeStep; i < nextIndex; i += 1) {
+      const sectionError = validateSectionAtIndex(i, values, sections);
+      if (sectionError) {
+        setValidationError(sectionError.message);
+        setActiveStep(sectionError.stepIndex);
+        return;
+      }
+    }
+    setValidationError('');
+    setActiveStep(nextIndex);
+  }
+
+  function attemptGoNext() {
+    const sectionError = validateSectionAtIndex(activeStep, values, sections);
+    if (sectionError) {
+      setValidationError(sectionError.message);
+      return;
+    }
+    setValidationError('');
+    setActiveStep((current) => Math.min(current + 1, sections.length));
   }
 
   function handleAddEntry(section) {
@@ -789,12 +924,6 @@ export default function MultiStepIntakeForm({
 
   function goBack() {
     setActiveStep((current) => Math.max(current - 1, 0));
-  }
-
-  function goNext() {
-    setActiveStep((current) =>
-      Math.min(current + 1, sections.length)
-    );
   }
 
   const isFirstStep = activeStep === 0;
@@ -947,11 +1076,11 @@ export default function MultiStepIntakeForm({
     }
 
     for (const field of flatFields) {
-      if (field.enabled === false || field.required !== true) {
+      if (!isIntakeFieldRequired(field)) {
         continue;
       }
       const valuesByPath = getValuesByConfigPath(values, field.path);
-      if (!valuesByPath.some((value) => hasReadinessValue(value))) {
+      if (!valuesByPath.some((value) => requiredFieldSatisfied(field, value))) {
         return {
           message: `${field.label} is required.`,
           stepIndex: getStepIndexByFieldPath(field.path)
@@ -979,9 +1108,18 @@ export default function MultiStepIntakeForm({
     return null;
   }
 
+  const formGridRows = validationError
+    ? 'lg:grid-rows-[auto_minmax(0,1fr)_auto]'
+    : 'lg:grid-rows-[minmax(0,1fr)_auto]';
+  const asideGridPlacement = validationError
+    ? 'lg:row-start-2 lg:row-span-2'
+    : 'lg:row-start-1 lg:row-span-2';
+  const mainScrollGridPlacement = validationError ? 'lg:row-start-2' : 'lg:row-start-1';
+  const actionsGridPlacement = validationError ? 'lg:row-start-3' : 'lg:row-start-2';
+
   return (
     <form
-      className="grid h-[calc(100dvh-11rem)] min-h-0 grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]"
+      className={`flex h-full min-h-0 w-full min-w-0 flex-col gap-3 lg:grid lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-x-4 lg:gap-y-2 ${formGridRows}`}
       onSubmit={(event) => {
         event.preventDefault();
         const validationResult = validateRequiredFields();
@@ -1003,82 +1141,118 @@ export default function MultiStepIntakeForm({
       }}
     >
       {validationError ? (
-        <p className="lg:col-span-2 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground">
+        <p className="shrink-0 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground lg:col-span-2 lg:row-start-1">
           {validationError}
         </p>
       ) : null}
-      <aside className="hidden h-full lg:block">
-        <section className="sticky top-0 h-full rounded-2xl border border-border bg-card p-3 shadow-sm">
-          <div className="h-full space-y-1 overflow-y-auto pr-1">
+      <aside
+        className={`hidden min-h-0 shrink-0 lg:col-start-1 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:self-stretch ${asideGridPlacement}`}
+      >
+        <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+          <nav
+            className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-2 pr-2"
+            aria-label="Form steps"
+          >
+            <div
+              className="pointer-events-none absolute bottom-5 left-[2.375rem] top-5 z-0 w-px bg-border"
+              aria-hidden
+            />
+            <ol className="relative z-[1] m-0 list-none space-y-0.5 p-0">
+              {steps.map((step, index) => {
+                const isActive = index === activeStep;
+                return (
+                  <li key={step.id}>
+                    <button
+                      className={`flex w-full items-start gap-1 rounded-xl py-2 pl-2 pr-2 text-left text-sm transition hover:bg-muted ${isActive ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-ring hover:bg-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                      onClick={() => attemptGoToStep(index)}
+                      type="button"
+                    >
+                      <span className="flex w-9 shrink-0 justify-center pt-0.5">
+                        <span
+                          className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ring-2 ${isActive ? 'bg-primary-foreground text-primary ring-primary' : 'border border-border bg-background text-muted-foreground ring-card'}`}
+                        >
+                          {index + 1}
+                        </span>
+                      </span>
+                      <span className="flex min-w-0 flex-1 items-start gap-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium leading-snug">{step.label}</span>
+                          {step.description ? (
+                            <span className={`mt-0.5 block text-xs leading-snug ${isActive ? 'text-primary-foreground/85' : 'opacity-80'}`}>
+                              {step.description}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="shrink-0 pt-0.5">{intakeStepSidebarIcon(step, isActive)}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        </section>
+      </aside>
+
+      <div className="mb-3 shrink-0 lg:hidden">
+        <div className="overflow-x-auto">
+          <div className="flex gap-2 pb-1">
             {steps.map((step, index) => {
               const isActive = index === activeStep;
               return (
                 <button
-                  key={step.id}
-                  className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left text-sm transition hover:bg-muted ${isActive ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-ring hover:bg-primary' : 'text-muted-foreground hover:text-foreground'}`}
-                  onClick={() => setActiveStep(index)}
+                  key={`${step.id}-mobile`}
+                  className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition ${isActive ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                  onClick={() => attemptGoToStep(index)}
                   type="button"
                 >
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${isActive ? 'bg-primary-foreground text-primary' : 'border border-border bg-background text-muted-foreground'}`}
-                  >
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block font-medium">{step.label}</span>
-                    {step.description ? (
-                      <span className="mt-0.5 block text-xs opacity-80">{step.description}</span>
-                    ) : null}
-                  </span>
+                  {index + 1}. {step.label}
                 </button>
               );
             })}
           </div>
-        </section>
-      </aside>
-
-      <div className="flex h-full min-h-0 min-w-0 flex-col">
-        <div className="lg:hidden">
-          <div className="mb-4 overflow-x-auto">
-            <div className="flex gap-2 pb-2">
-              {steps.map((step, index) => {
-                const isActive = index === activeStep;
-                return (
-                  <button
-                    key={`${step.id}-mobile`}
-                    className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition ${isActive ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-                    onClick={() => setActiveStep(index)}
-                    type="button"
-                  >
-                    {index + 1}. {step.label}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        className={`min-h-0 w-full min-w-0 flex-1 overflow-y-auto overscroll-y-contain scroll-pt-2 lg:col-start-2 lg:min-h-0 ${mainScrollGridPlacement}`}
+      >
           {isAttachmentStep ? (
-            <AttachmentStep
-              attachments={values.attachments || []}
-              caseNumber={caseNumber}
-              draftToken={draftToken}
-              values={values}
-              pending={pending}
-              onEnsureDraft={onEnsureDraft}
-              onUploadAttachments={onUploadAttachments}
-              onDeleteAttachment={onDeleteAttachment}
-              onAttachmentsChange={(attachments) =>
-                setValues((currentValues) => ({
-                  ...currentValues,
-                  attachments
-                }))
-              }
-            />
+            <div className="min-w-0 rounded-2xl border border-border bg-card shadow-sm">
+              <div className="sticky top-0 z-30 border-b border-border bg-card px-5 pb-4 pt-4 shadow-sm backdrop-blur-md supports-[backdrop-filter]:bg-card/95 sm:px-6">
+                <p className="text-sm font-medium text-muted-foreground">
+                  Step {activeStep + 1} of {steps.length}
+                </p>
+                <p className="mt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Optional</p>
+                <h3 className="mt-1 text-xl font-semibold tracking-tight text-foreground">{FORM_STATIC_LABELS.supportingDocuments}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{FORM_HELPER_TEXT.supportingDocuments}</p>
+                <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-muted">
+                  <IntakeProgressFill percent={progressPercent} />
+                </div>
+              </div>
+              <div className="px-5 py-6 sm:px-6">
+                <AttachmentStep
+                  attachments={values.attachments || []}
+                  caseNumber={caseNumber}
+                  draftToken={draftToken}
+                  embedded
+                  values={values}
+                  pending={pending}
+                  onEnsureDraft={onEnsureDraft}
+                  onUploadAttachments={onUploadAttachments}
+                  onDeleteAttachment={onDeleteAttachment}
+                  onAttachmentsChange={(attachments) =>
+                    setValues((currentValues) => ({
+                      ...currentValues,
+                      attachments
+                    }))
+                  }
+                />
+              </div>
+            </div>
           ) : (
-            <section className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-              <div className="mb-6 border-b border-border pb-5">
+            <div className="min-w-0 rounded-2xl border border-border bg-card shadow-sm">
+              <div className="sticky top-0 z-30 border-b border-border bg-card px-5 pb-4 pt-4 shadow-sm backdrop-blur-md supports-[backdrop-filter]:bg-card/95 sm:px-6">
                 <p className="text-sm font-medium text-muted-foreground">
                   Step {activeStep + 1} of {steps.length}
                 </p>
@@ -1089,16 +1263,13 @@ export default function MultiStepIntakeForm({
                   <p className="mt-1 text-sm text-muted-foreground">This section can contain multiple records.</p>
                 ) : null}
 
-                <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-primary transition-all"
-                    style={{ width: `${progressPercent}%` }}
-                  />
+                <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-muted">
+                  <IntakeProgressFill percent={progressPercent} />
                 </div>
               </div>
 
               {activeSection.repeatable ? (
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-5 px-5 py-6 sm:px-6">
                   {repeatableEntries.map((_entry, entryIndex) => (
                     <section className="rounded-xl border border-border bg-background/60 p-4" key={`${activeSection.id}-${entryIndex}`}>
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -1125,7 +1296,7 @@ export default function MultiStepIntakeForm({
                       </div>
 
                       {openEntries.includes(entryIndex) ? (
-                        <div className="grid grid-cols-1 gap-x-6 gap-y-5 pt-4 md:grid-cols-2 xl:grid-cols-3" id={`${activeSection.id}-${entryIndex}-body`}>
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-6 pt-4 md:grid-cols-2 xl:grid-cols-3" id={`${activeSection.id}-${entryIndex}-body`}>
                           {activeSection.fields.map((field) => (
                             <FieldRenderer
                               key={`${field.path}-${entryIndex}`}
@@ -1151,7 +1322,7 @@ export default function MultiStepIntakeForm({
                   </button>
                 </div>
               ) : activeSection.parentSection ? (
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-5 px-5 py-6 sm:px-6">
                   {parentEntries.map((_entry, entryIndex) => (
                     <section className="rounded-xl border border-border bg-background/60 p-4" key={`${activeSection.id}-${entryIndex}`}>
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -1170,7 +1341,7 @@ export default function MultiStepIntakeForm({
                       </div>
 
                       {openEntries.includes(entryIndex) ? (
-                        <div className="grid grid-cols-1 gap-x-6 gap-y-5 pt-4 md:grid-cols-2 xl:grid-cols-3" id={`${activeSection.id}-${entryIndex}-body`}>
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-6 pt-4 md:grid-cols-2 xl:grid-cols-3" id={`${activeSection.id}-${entryIndex}-body`}>
                           {activeSection.fields.map((field) => (
                             <FieldRenderer
                               key={`${field.path}-${entryIndex}`}
@@ -1188,7 +1359,7 @@ export default function MultiStepIntakeForm({
                   ))}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-x-6 gap-y-6 px-5 py-6 sm:px-6 md:grid-cols-2 xl:grid-cols-3">
                   {activeSection.fields.map((field) => (
                     <FieldRenderer
                       key={field.path}
@@ -1199,57 +1370,58 @@ export default function MultiStepIntakeForm({
                   ))}
                 </div>
               )}
-            </section>
+            </div>
           )}
-        </div>
+      </div>
 
-        <section className="sticky bottom-0 z-10 mt-2 rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4">
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-3">
+      <section
+        className={`shrink-0 w-full min-w-0 border-t border-border bg-card px-4 py-3 shadow-[0_-8px_24px_-8px_rgb(0_0_0/0.08)] sm:px-5 sm:py-4 lg:col-start-2 lg:rounded-b-xl lg:border-x lg:border-b lg:border-border ${actionsGridPlacement}`}
+      >
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground shadow-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+              type="button"
+              onClick={goBack}
+              disabled={pending || isFirstStep}
+            >
+              {BUTTON_LABELS.back}
+            </button>
+
+            <button
+              className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground shadow-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+              type="button"
+              onClick={() => onSaveDraft(values)}
+              disabled={pending || caseStatus === submittedStatus}
+            >
+              {BUTTON_LABELS.saveDraft}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+            {!isAttachmentStep ? (
               <button
                 className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground shadow-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                 type="button"
-                onClick={goBack}
-                disabled={pending || isFirstStep}
+                onClick={attemptGoNext}
+                disabled={pending}
               >
-                {BUTTON_LABELS.back}
+                {isLastDataStep ? BUTTON_LABELS.addAttachments : BUTTON_LABELS.next}
               </button>
+            ) : null}
 
+            {canSubmitFromCurrentStep ? (
               <button
-                className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground shadow-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-                type="button"
-                onClick={() => onSaveDraft(values)}
+                className="h-10 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                type="submit"
                 disabled={pending || caseStatus === submittedStatus}
               >
-                {BUTTON_LABELS.saveDraft}
+                {BUTTON_LABELS.submitCase}
               </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 sm:justify-end">
-              {!isAttachmentStep ? (
-                <button
-                  className="h-10 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground shadow-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-                  type="button"
-                  onClick={goNext}
-                  disabled={pending}
-                >
-                  {isLastDataStep ? BUTTON_LABELS.addAttachments : BUTTON_LABELS.next}
-                </button>
-              ) : null}
-
-              {canSubmitFromCurrentStep ? (
-                <button
-                  className="h-10 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-                  type="submit"
-                  disabled={pending || caseStatus === submittedStatus}
-                >
-                  {BUTTON_LABELS.submitCase}
-                </button>
-              ) : null}
-            </div>
+            ) : null}
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
     </form>
   );
 }
