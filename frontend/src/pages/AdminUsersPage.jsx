@@ -92,6 +92,38 @@ function ActionIconButton({ children, className = '', label, ...props }) {
   );
 }
 
+function UserFilters({ filters, onFilterChange }) {
+  return (
+    <div className="filter-row">
+      <label className="field">
+        {COMMON_LABELS.search}
+        <input
+          name="search"
+          onChange={onFilterChange}
+          placeholder={PLACEHOLDER_TEXT.nameOrEmail}
+          value={filters.search}
+        />
+      </label>
+      <label className="field">
+        {COMMON_LABELS.role}
+        <select name="role" onChange={onFilterChange} value={filters.role}>
+          <option value="">{FILTER_LABELS.allRoles}</option>
+          <option value="admin">Admin</option>
+          <option value="reviewer">Reviewer</option>
+        </select>
+      </label>
+      <label className="field">
+        {COMMON_LABELS.status}
+        <select name="status" onChange={onFilterChange} value={filters.status}>
+          <option value="">{FILTER_LABELS.allStatuses}</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </label>
+    </div>
+  );
+}
+
 export default function AdminUsersPage() {
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
@@ -390,33 +422,7 @@ export default function AdminUsersPage() {
           <span className="status-pill">{filteredUsers.length} users</span>
         </div>
 
-        <div className="filter-row">
-          <label className="field">
-            {COMMON_LABELS.search}
-            <input
-              name="search"
-              onChange={updateFilter}
-              placeholder={PLACEHOLDER_TEXT.nameOrEmail}
-              value={filters.search}
-            />
-          </label>
-          <label className="field">
-            {COMMON_LABELS.role}
-            <select name="role" onChange={updateFilter} value={filters.role}>
-              <option value="">{FILTER_LABELS.allRoles}</option>
-              <option value="admin">Admin</option>
-              <option value="reviewer">Reviewer</option>
-            </select>
-          </label>
-          <label className="field">
-            {COMMON_LABELS.status}
-            <select name="status" onChange={updateFilter} value={filters.status}>
-              <option value="">{FILTER_LABELS.allStatuses}</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </label>
-        </div>
+        <UserFilters filters={filters} onFilterChange={updateFilter} />
 
         <div className="table-wrap scroll-table min-h-0 flex-1">
           <table>

@@ -1,4 +1,5 @@
 import { AppError } from '../utils/appError.js';
+import { getValuesByConfigPath } from '../utils/configPathUtils.js';
 import { getEffectiveFormConfig } from './formConfigService.js';
 import {
   evaluateCaseReadiness,
@@ -113,32 +114,6 @@ function validateRequiredConfigFields(doc, config) {
   });
 
   return errors;
-}
-
-function getValuesByConfigPath(source, configPath) {
-  const results = [];
-
-  function walk(current, parts) {
-    if (!parts.length) {
-      results.push(current);
-      return;
-    }
-
-    const [rawPart, ...rest] = parts;
-    const isArray = rawPart.includes('[]');
-    const part = rawPart.replace('[]', '');
-
-    if (isArray) {
-      const entries = Array.isArray(current?.[part]) ? current[part] : [];
-      entries.forEach((entry) => walk(entry, rest));
-      return;
-    }
-
-    walk(current?.[part], rest);
-  }
-
-  walk(source, configPath.split('.'));
-  return results;
 }
 
 function hasValue(value) {

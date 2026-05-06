@@ -3,6 +3,7 @@ import { CASE_STATUS_MAP } from '../constants/referenceData.js';
 import { Case } from '../models/Case.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/appError.js';
+import { escapeRegExp, getPagination } from '../utils/queryUtils.js';
 import { writeAuditLog, listAuditLogs } from './auditService.js';
 import { getSystemSettings, updateSystemSettings } from './systemSettingsService.js';
 import { getEffectiveFormConfig, updateFieldOverride } from './formConfigService.js';
@@ -54,8 +55,12 @@ export async function listCases({
   page = 1,
   limit = 10
 } = {}) {
-  const cleanPage = Math.max(Number(page) || 1, 1);
-  const cleanLimit = Math.min(Math.max(Number(limit) || 10, 1), MAX_CASE_PAGE_SIZE);
+  const { cleanPage, cleanLimit } = getPagination({
+    page,
+    limit,
+    defaultLimit: 10,
+    maxLimit: MAX_CASE_PAGE_SIZE
+  });
   const query = {};
 
   if (status) {
@@ -79,7 +84,7 @@ export async function listCases({
   }
 
   if (search) {
-    const pattern = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const pattern = new RegExp(escapeRegExp(search), 'i');
     const matchingReviewerIds = await User.find({
       $or: [
         { name: pattern },

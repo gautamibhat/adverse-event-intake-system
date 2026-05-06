@@ -39,10 +39,9 @@ export function getValueByPath(obj, configPath) {
   return current ?? '';
 }
 
-export function setValueByPath(obj, configPath, value) {
+function setByPath(obj, configPath, getNextValue) {
   const copy = structuredClone(obj);
   const parts = configPath.split('.');
-
   let current = copy;
 
   parts.forEach((rawPart, index) => {
@@ -63,7 +62,7 @@ export function setValueByPath(obj, configPath, value) {
     }
 
     if (isLast) {
-      current[segment.part] = value;
+      current[segment.part] = getNextValue();
       return;
     }
 
@@ -75,6 +74,10 @@ export function setValueByPath(obj, configPath, value) {
   });
 
   return copy;
+}
+
+export function setValueByPath(obj, configPath, value) {
+  return setByPath(obj, configPath, () => value);
 }
 
 export function getArrayByPath(obj, configPath) {
@@ -83,40 +86,7 @@ export function getArrayByPath(obj, configPath) {
 }
 
 export function setArrayByPath(obj, configPath, nextArray) {
-  const copy = structuredClone(obj);
-  const parts = configPath.split('.');
-  let current = copy;
-
-  parts.forEach((rawPart, index) => {
-    const segment = parsePathSegment(rawPart);
-    const isLast = index === parts.length - 1;
-
-    if (segment.isArray) {
-      if (!Array.isArray(current[segment.part])) {
-        current[segment.part] = [];
-      }
-
-      if (!current[segment.part][segment.index]) {
-        current[segment.part][segment.index] = {};
-      }
-
-      current = current[segment.part][segment.index];
-      return;
-    }
-
-    if (isLast) {
-      current[segment.part] = nextArray;
-      return;
-    }
-
-    if (!current[segment.part]) {
-      current[segment.part] = {};
-    }
-
-    current = current[segment.part];
-  });
-
-  return copy;
+  return setByPath(obj, configPath, () => nextArray);
 }
 
 export function getValuesByConfigPath(source, configPath) {

@@ -12,5 +12,4 @@ const FollowUpRequestSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// TODO: add SLA and reminder scheduling fields.
 export const FollowUpRequest = mongoose.model('FollowUpRequest', FollowUpRequestSchema);

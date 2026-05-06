@@ -34,6 +34,61 @@ function getSuspectDrugs(caseDetail) {
   return suspectDrugs.length ? suspectDrugs : drugs;
 }
 
+function CaseSummaryCard({ caseDetail, pending, onAssignToMe, onUnassign }) {
+  return (
+    <section className="card stack">
+      <div className="section-heading">
+        <div>
+          <h2>{caseDetail.casenumber}</h2>
+          <p className="helper">
+            {COMMON_LABELS.created} {formatDate(caseDetail.createdAt)} | {COMMON_LABELS.updated}{' '}
+            {formatDate(caseDetail.updatedAt)}
+          </p>
+        </div>
+
+        <div className="badge-list">
+          <span className="status-pill">{caseDetail.status}</span>
+          <span className="status-pill warning">
+            {caseDetail.priority || FALLBACK_CASE_PRIORITY_LABELS.normal} priority
+          </span>
+        </div>
+      </div>
+
+      <DetailGrid
+        items={[
+          { label: 'Patient summary', value: caseDetail.patientIdentifierSummary },
+          { label: COMMON_LABELS.suspectProduct, value: caseDetail.suspectProduct },
+          { label: COMMON_LABELS.reactionEvent, value: caseDetail.reactionSummary },
+          {
+            label: COMMON_LABELS.assignedReviewer,
+            value: caseDetail.assignedReviewer?.name || 'Unassigned'
+          },
+          {
+            label: 'Missing minimum items',
+            value: caseDetail.missingMinimumValidElements?.length
+              ? caseDetail.missingMinimumValidElements.join(', ')
+              : 'None'
+          }
+        ]}
+      />
+
+      <div className="actions">
+        <button disabled={pending} onClick={onAssignToMe} type="button">
+          Assign to me
+        </button>
+
+        <button
+          disabled={pending || !caseDetail.assignedReviewer}
+          onClick={onUnassign}
+          type="button"
+        >
+          {BUTTON_LABELS.unassign}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export default function ReviewerCaseDetailPage() {
   const { id } = useParams();
   const queryClient = useQueryClient();
@@ -229,56 +284,12 @@ export default function ReviewerCaseDetailPage() {
       {errorMessage ? <p className="error">{errorMessage}</p> : null}
       {notice ? <p className="success">{notice}</p> : null}
 
-      <section className="card stack">
-        <div className="section-heading">
-          <div>
-            <h2>{caseDetail.casenumber}</h2>
-            <p className="helper">
-              {COMMON_LABELS.created} {formatDate(caseDetail.createdAt)} | {COMMON_LABELS.updated}{' '}
-              {formatDate(caseDetail.updatedAt)}
-            </p>
-          </div>
-
-          <div className="badge-list">
-            <span className="status-pill">{caseDetail.status}</span>
-            <span className="status-pill warning">
-              {caseDetail.priority || FALLBACK_CASE_PRIORITY_LABELS.normal} priority
-            </span>
-          </div>
-        </div>
-
-        <DetailGrid
-          items={[
-            { label: 'Patient summary', value: caseDetail.patientIdentifierSummary },
-            { label: COMMON_LABELS.suspectProduct, value: caseDetail.suspectProduct },
-            { label: COMMON_LABELS.reactionEvent, value: caseDetail.reactionSummary },
-            {
-              label: COMMON_LABELS.assignedReviewer,
-              value: caseDetail.assignedReviewer?.name || 'Unassigned'
-            },
-            {
-              label: 'Missing minimum items',
-              value: caseDetail.missingMinimumValidElements?.length
-                ? caseDetail.missingMinimumValidElements.join(', ')
-                : 'None'
-            }
-          ]}
-        />
-
-        <div className="actions">
-          <button disabled={pending} onClick={handleAssignToMe} type="button">
-            Assign to me
-          </button>
-
-          <button
-            disabled={pending || !caseDetail.assignedReviewer}
-            onClick={handleUnassign}
-            type="button"
-          >
-            {BUTTON_LABELS.unassign}
-          </button>
-        </div>
-      </section>
+      <CaseSummaryCard
+        caseDetail={caseDetail}
+        pending={pending}
+        onAssignToMe={handleAssignToMe}
+        onUnassign={handleUnassign}
+      />
 
       <Section title={REVIEWER_PAGE_TEXT.caseDetail.completenessChecklist}>
         <ul className="reviewer-checklist">
