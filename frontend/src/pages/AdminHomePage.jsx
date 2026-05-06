@@ -2,10 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { getDashboard } from '../api/adminApi.js';
 import { ADMIN_PAGE_TEXT } from '../constants/pageText.js';
 import { AUDIT_LOG_TABLE_COLUMNS } from '../constants/tableColumns.js';
-import { LOADING_TEXT } from '../constants/uiLabels.js';
+import { BUTTON_LABELS, LOADING_TEXT, EMPTY_STATE_TEXT } from '../constants/uiLabels.js';
 import { queryKeys } from '../query/queryKeys.js';
 import { formatDate } from '../utils/formatters.js';
 import MetricGrid from '../components/MetricGrid.jsx';
+import PageCard from '../components/PageCard.jsx';
+import { Link } from 'react-router-dom';
+import DataTable from '../components/DataTable.jsx';
 
 const METRIC_CARDS_CONFIG = [
   {
@@ -40,6 +43,24 @@ const METRIC_CARDS_CONFIG = [
   }
 ];
 
+
+
+const recentActivityColumns = [
+  {
+    key: 'createdAt',
+    header: AUDIT_LOG_TABLE_COLUMNS.date
+  },
+  {
+    key: 'actor',
+    header: AUDIT_LOG_TABLE_COLUMNS.actor,
+    render: (log) => log.actor?.name || log.actor?.role || 'System'
+  },
+  {
+    key: 'action',
+    header: AUDIT_LOG_TABLE_COLUMNS.action,
+  },
+];
+
 export default function AdminHomePage() {
   const {
     data: dashboard,
@@ -60,8 +81,16 @@ export default function AdminHomePage() {
   }
 
   return (
-    <div className="stack">
+    <div className="flex h-full min-h-0 flex-col gap-6 overflow-hidden">
       {errorMessage ? <p className="error">{errorMessage}</p> : null}
+      <div className="shrink-0">
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+          {ADMIN_PAGE_TEXT.dashboard.title}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {ADMIN_PAGE_TEXT.dashboard.description}
+        </p>
+      </div>
 
       <section className="shrink-0 space-y-3">
         <div className="flex items-center justify-between">
@@ -71,34 +100,27 @@ export default function AdminHomePage() {
         <MetricGrid cards={metricCards} />
       </section>
 
-      <section className="card stack">
-        <h2>{ADMIN_PAGE_TEXT.recentActivityTitle}</h2>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{AUDIT_LOG_TABLE_COLUMNS.date}</th>
-                <th>{AUDIT_LOG_TABLE_COLUMNS.actor}</th>
-                <th>{AUDIT_LOG_TABLE_COLUMNS.action}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(dashboard?.recentActivity ?? []).map((log) => (
-                <tr key={log.id}>
-                  <td>{formatDate(log.createdAt)}</td>
-                  <td>{log.actor?.name || log.actor?.role || 'System'}</td>
-                  <td>{log.action}</td>
-                </tr>
-              ))}
-              {dashboard?.recentActivity?.length ? null : (
-                <tr>
-                  <td colSpan="4">No activity yet.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <PageCard
+        className="table-card"
+        title={ADMIN_PAGE_TEXT.recentActivityTitle}
+        action={
+        <Link
+            to="/admin/audit-logs"
+            className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {BUTTON_LABELS.viewAll}
+          </Link>
+        }
+        >
+          <DataTable
+          columns={recentActivityColumns}
+          rows={dashboard?.recentActivity}
+          pending={isLoading}
+          emptyMessage={EMPTY_STATE_TEXT.auditLogs}
+          loadingMessage={LOADING_TEXT.default}
+          // getRowKey={(caseRow) => caseRow.id}
+        />
+        </PageCard>
     </div>
   );
 }

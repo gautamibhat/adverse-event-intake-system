@@ -42,6 +42,10 @@ export const REVIEWER_PAGE_TEXT = {
 };
 
 export const ADMIN_PAGE_TEXT = {
+  dashboard: {
+    title: 'Admin dashboard',
+    description: 'Manage the system and monitor overall activity.',
+  },
   cases: {
     title: 'Case management',
     description: 'View submitted cases and assign them to reviewers.'

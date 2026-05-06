@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { FileText, ShieldCheck, TrendingUp } from 'lucide-react';
+import { FileText, ShieldCheck, TrendingUp, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { retrieveDraft } from '../api/caseApi.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -125,8 +125,10 @@ export default function LandingPage() {
             />
             <LandingOptionCard
               description="For reviewers, admins, and internal users."
+              icon={UserRound}
               label="Login as a user"
               onClick={() => setLoginOpen(true)}
+              variant="primary"
             />
           </div>
 

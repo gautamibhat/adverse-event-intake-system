@@ -358,8 +358,8 @@ export default function AdminUsersPage() {
 
   return (
     <div className="stack admin-page-fill">
-      <section className="card stack shrink-0">
-        <h2>{ADMIN_PAGE_TEXT.users.createTitle}</h2>
+      <section className="card stack shrink-0 ">
+        <h2 className='font-bold'>{ADMIN_PAGE_TEXT.users.createTitle}</h2>
 
         {error ? <p className="error">{error}</p> : null}
         {notice ? <p className="success">{notice}</p> : null}

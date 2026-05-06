@@ -292,37 +292,69 @@ export default function ReviewerCaseDetailPage() {
       />
 
       <Section title={REVIEWER_PAGE_TEXT.caseDetail.completenessChecklist}>
-        <ul className="reviewer-checklist">
-          {checklist.map((item) => (
-            <li key={item.label}>
-              <span className={`status-pill ${item.complete ? '' : 'warning'}`}>
-                {item.complete ? 'Complete' : 'Open'}
-              </span>
+        <div className="space-y-5">
+          <ul className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            {checklist.map((item) => (
+              <li
+                key={item.label}
+                className="flex items-start gap-4 border-b border-slate-100 px-4 py-3 last:border-b-0"
+              >
+                <span
+                  className={`inline-flex w-24 shrink-0 items-center justify-center rounded-full px-3 py-1 text-xs font-medium ring-1 ${item.complete
+                      ? 'bg-slate-50 text-slate-700 ring-slate-200'
+                      : 'bg-amber-50 text-amber-700 ring-amber-200'
+                    }`}
+                >
+                  {item.complete ? 'Complete' : 'Open'}
+                </span>
 
-              <span>{item.label}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-slate-900">
+                    {item.label}
+                  </p>
 
-              {item.detail ? <small>{item.detail}</small> : null}
-            </li>
-          ))}
-        </ul>
-
-        <div className="badge-list">
-          {(caseDetail.completenessBadges || []).map((badge) => (
-            <span className="status-pill" key={badge}>
-              {badge}
-            </span>
-          ))}
-        </div>
-
-        {caseDetail.validation?.errors?.length ? (
-          <ul className="reviewer-issues">
-            {caseDetail.validation.errors.map((issue) => (
-              <li key={`${issue.field}-${issue.message}`}>
-                <strong>{issue.field}</strong>: {issue.message}
+                  {item.detail ? (
+                    <p className="mt-1 text-sm text-slate-500">
+                      {item.detail}
+                    </p>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>
-        ) : null}
+
+          {caseDetail.completenessBadges?.length ? (
+            <div className="flex flex-wrap gap-2">
+              {caseDetail.completenessBadges.map((badge) => (
+                <span
+                  key={badge}
+                  className="inline-flex items-center rounded-full bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200"
+                >
+                  {badge}
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          {caseDetail.validation?.errors?.length ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="mb-2 text-sm font-semibold text-amber-900">
+                Items needing attention
+              </p>
+
+              <ul className="space-y-1">
+                {caseDetail.validation.errors.map((issue) => (
+                  <li
+                    key={`${issue.field}-${issue.message}`}
+                    className="text-sm text-amber-900"
+                  >
+                    <span className="font-semibold">{issue.field}</span>: {issue.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
       </Section>
 
       <Section title={REVIEWER_PAGE_TEXT.caseDetail.patient}>
