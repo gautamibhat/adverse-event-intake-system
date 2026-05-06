@@ -44,9 +44,3 @@ export function getStatusBadgeClass(value = '') {
 
   return '';
 }
-
-export function joinOrFallback(values, fallback = '-') {
-  const filteredValues = values.filter(Boolean);
-
-  return filteredValues.length ? filteredValues.join(' ') : fallback;
-}

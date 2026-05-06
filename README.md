@@ -156,16 +156,19 @@ DEFAULT_REVIEWER2_PASSWORD=<local-reviewer2-password>
 
 The backend fails fast if `SEED_DEV_USERS=true` and any required local password is missing.
 
-## External drug reference lookup
+## External integrations
 
 Drug name fields include optional inline suggestions that call the backend route `GET /api/reference/drug?name=<drug>`. This applies to past drug therapy `drugname` fields for the patient and parent, and to the main Drug section `medicinalproduct` field. React never calls public drug APIs directly, and lookup results are not saved to MongoDB or included in adverse event case submission.
 
-The backend integrates two public sources:
+The backend integrates public reference sources:
 
 - RxNorm / RxNav uses approximate term matching to normalize exact or partial drug names, then returns up to 10 concepts with `rxcui`, normalized `name`, `synonym`, and `termType` where available.
 - openFDA Drug Label searches public drug labels with wildcard prefixes, then returns up to 5 labels with brand/generic/manufacturer/substance metadata plus adverse reaction, warning, and indication text.
+- openFDA FAERS Drug Event powers optional reaction/event and indication term suggestions through `GET /api/reference/meddra-terms?q=<term>&type=<reaction|indication>&limit=10`. Reaction/event fields use `patient.reaction.reactionmeddrapt`; drug indication fields use `patient.drug.drugindication`.
 
-Validation rejects missing names and names shorter than 3 characters before any external request is made. The route is rate limited and each external call uses `EXTERNAL_API_TIMEOUT_MS` with a default of 6000 ms. Calls are resolved independently, so RxNorm can return `status: "error"` while openFDA still returns results, or the reverse. Submission remains independent from this reference lookup.
+Validation rejects missing names and names shorter than 3 characters before any drug lookup request is made. FAERS term suggestions reject queries shorter than 2 characters, cap result limits, use a short timeout, and cache count results in memory for about 1 hour. External lookups are optional and non-blocking: users can type manually and save or submit even if openFDA or RxNav is unavailable.
+
+The FAERS reaction/event suggestions are public MedDRA PT-style reported terms from openFDA. They are not a replacement for official MedDRA LLT coding, hierarchy lookup, versioning, or MSSO-backed coding workflows.
 
 Optional environment variables:
 

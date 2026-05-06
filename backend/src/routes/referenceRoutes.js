@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { lookupDrug } from '../controllers/referenceController.js';
+import { lookupDrug, lookupMeddraTerms } from '../controllers/referenceController.js';
 import { env } from '../config/env.js';
 
 const router = Router();
@@ -13,5 +13,6 @@ const referenceLookupLimiter = rateLimit({
 });
 
 router.get('/drug', referenceLookupLimiter, lookupDrug);
+router.get('/meddra-terms', referenceLookupLimiter, lookupMeddraTerms);
 
 export default router;

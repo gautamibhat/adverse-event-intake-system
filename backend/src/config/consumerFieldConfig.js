@@ -370,10 +370,11 @@ export const aeCaseFormConfig = {
       fields: [
         {
           name: "episodename",
-          label: "Structured information",
+          label: "Episode name",
           path: "patientmedicalhistory[].episodename",
           dataType: "string",
-          component: "text"
+          component: "meddra-term-search",
+          lookupType: "reaction"
         },
         {
           name: "medicalstartdate",
@@ -440,14 +441,16 @@ export const aeCaseFormConfig = {
           label: "Indication",
           path: "patientpastdrugtherapy[].drugindication",
           dataType: "string",
-          component: "text"
+          component: "meddra-term-search",
+          lookupType: "indication"
         },
         {
           name: "drugreaction",
           label: "Reaction",
           path: "patientpastdrugtherapy[].drugreaction",
           dataType: "string",
-          component: "text"
+          component: "meddra-term-search",
+          lookupType: "reaction"
         }
       ]
     },
@@ -609,7 +612,8 @@ export const aeCaseFormConfig = {
           label: "Indication for use in the case",
           path: "drugs[].drugindication",
           dataType: "string",
-          component: "text"
+          component: "meddra-term-search",
+          lookupType: "indication"
         },
         {
           name: "drugstartdate",
@@ -716,7 +720,8 @@ export const aeCaseFormConfig = {
           label: "Reaction assessed",
           path: "drugs[].drugreactionrelatedness.drugreactionasses",
           dataType: "string",
-          component: "text"
+          component: "meddra-term-search",
+          lookupType: "reaction"
         },
         {
           name: "drugassessmentsource",
@@ -754,7 +759,8 @@ export const aeCaseFormConfig = {
           label: "Reaction/event as reported by primary source",
           path: "reaction[].primarysourcereaction",
           dataType: "string",
-          component: "text"
+          component: "meddra-term-search",
+          lookupType: "reaction"
         },
         {
           name: "reactionstartdate",
@@ -1011,7 +1017,8 @@ export const aeCaseFormConfig = {
           label: "Structured information",
           path: "parent.parentmedicalhistory[].episodename",
           dataType: "string",
-          component: "text"
+          component: "meddra-term-search",
+          lookupType: "reaction"
         },
         {
           name: "medicalstartdate",
@@ -1082,14 +1089,16 @@ export const aeCaseFormConfig = {
           label: "Indication",
           path: "parent.parentpastdrugtherapy[].drugindication",
           dataType: "string",
-          component: "text"
+          component: "meddra-term-search",
+          lookupType: "indication"
         },
         {
           name: "drugreaction",
           label: "Reaction",
           path: "parent.parentpastdrugtherapy[].drugreaction",
           dataType: "string",
-          component: "text"
+          component: "meddra-term-search",
+          lookupType: "reaction"
         }
       ]
     }
