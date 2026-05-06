@@ -28,7 +28,7 @@ function pickArrayFields(items = [], fields = []) {
     : [];
 }
 
-export function serializeReviewer(user) {
+function serializeReviewer(user) {
   if (!user) {
     return null;
   }
@@ -119,7 +119,7 @@ function getPatientDetailSummary(patient = {}) {
   return 'Not provided';
 }
 
-export function getSuspectProduct(drugs = []) {
+function getSuspectProduct(drugs = []) {
   const suspect = Array.isArray(drugs)
     ? drugs.find((drug) => drug?.drugcharacterization === 'Suspect')
     : null;
@@ -127,7 +127,7 @@ export function getSuspectProduct(drugs = []) {
   return suspect?.medicinalproduct || drugs?.[0]?.medicinalproduct || '';
 }
 
-export function getReactionSummary(reactions = [], patientdeath = {}, { includeDeathNarrative = false } = {}) {
+function getReactionSummary(reactions = [], patientdeath = {}, { includeDeathNarrative = false } = {}) {
   const reactionText = Array.isArray(reactions)
     ? reactions.map((reaction) => reaction?.primarysourcereaction).filter(Boolean).join(', ')
     : '';
@@ -152,7 +152,7 @@ function hasDeathDetail(patientdeath = {}) {
   );
 }
 
-export function getPriority(caseDoc = {}, hasOpenFollowUp = false) {
+function getPriority(caseDoc = {}, hasOpenFollowUp = false) {
   const safetyReport = caseDoc.safetyreport || {};
 
   if (

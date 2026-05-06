@@ -236,7 +236,7 @@ export async function seedDevelopmentUsers() {
   }
 }
 
-export function validatePasswordStrength(password, policy = null) {
+function validatePasswordStrength(password, policy = null) {
   const value = String(password || '');
   const effectivePolicy = policy ?? {
     minimumLength: DEFAULT_SYSTEM_SETTINGS.minimumPasswordLength,
