@@ -84,6 +84,8 @@ export async function listReviewerCases({
   actor = null
 } = {}) {
   const { cleanPage, cleanLimit } = getPagination({ page, limit, maxLimit: MAX_PAGE_SIZE });
+  
+  // creates base mongo query for reviewer visible cases, then applies optional filters based on query parameters
   const query = getReviewerVisibilityQuery();
 
   if (status && REVIEWER_STATUS_FILTERS.includes(status)) {
@@ -95,6 +97,7 @@ export async function listReviewerCases({
   }
 
   if (quickFilter === 'minimum_valid') {
+    console.log('Filtering for minimum valid cases');
     query.readinessStatus = CASE_STATUS_MAP.MINIMUM_VALID;
   }
 
@@ -114,6 +117,7 @@ export async function listReviewerCases({
     query['safetyreport.serious'] = true;
   }
 
+  // if seriousness is high, we want to filter for cases that are marked as serious, as well as cases that have indicators of seriousness in the patientdeath or safetyreport sections, since some of those cases may not be consistently marked as serious in the main seriousness field
   if (seriousness === 'high') {
     query.$and = [
       ...(query.$and || []),

@@ -7,8 +7,10 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "test": "node --test",
+    "seed:users": "node scripts/seedInternalUsers.js",
     "seed:admin": "node scripts/seedAdmin.js",
-    "reset:admin-password": "node scripts/resetAdminPassword.js"
+    "reset:admin-password": "node scripts/resetAdminPassword.js",
+    "seed:mock": "node scripts/seedMockData.js"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
