@@ -1,4 +1,4 @@
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 
 WORKDIR /app
 
@@ -12,7 +12,7 @@ COPY frontend frontend
 RUN npm run build -w frontend
 
 
-FROM node:20-alpine AS runtime
+FROM node:22-alpine AS runtime
 
 WORKDIR /app
 
@@ -21,11 +21,12 @@ ENV PORT=4000
 
 COPY package*.json ./
 COPY backend/package*.json backend/
+COPY frontend/package*.json frontend/
 
 RUN npm ci --omit=dev -w backend
 
 COPY backend backend
-COPY --from=build /app/frontend/dist /app/backend/public
+COPY --from=build /app/backend/public /app/backend/public
 
 WORKDIR /app/backend
 

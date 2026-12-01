@@ -63,7 +63,7 @@ export async function connectToDatabase() {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 5000, socketTimeoutMS: 45000 });
-      console.log('✅ Connected to MongoDB Atlas');
+      console.log('✅ Connected to MongoDB');
       return mongoose.connection;
     } catch (err) {
       lastError = err;

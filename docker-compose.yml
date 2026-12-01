@@ -4,6 +4,11 @@ services:
     restart: unless-stopped
     volumes:
       - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     environment:
       MONGO_INITDB_DATABASE: ae-assist
 
@@ -13,9 +18,10 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     environment:
       NODE_ENV: production
       PORT: 4000
@@ -27,6 +33,11 @@ services:
       COOKIE_SAME_SITE: lax
       JSON_BODY_LIMIT: 1mb
       UPLOAD_DIR: uploads
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@example.com}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Admin User}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      RESET_ADMIN_EMAIL: ${RESET_ADMIN_EMAIL:-}
+      RESET_ADMIN_PASSWORD: ${RESET_ADMIN_PASSWORD:-}
       SEED_DEV_USERS: ${SEED_DEV_USERS:-false}
       DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@example.com}
       DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-}

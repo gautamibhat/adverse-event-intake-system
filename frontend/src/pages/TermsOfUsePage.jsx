@@ -4,7 +4,7 @@ export default function TermsOfUsePage() {
       <article className="space-y-8 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
         <header className="space-y-2">
           <h1 className="text-3xl font-bold tracking-tight text-foreground">Terms of Use</h1>
-          <p className="text-sm text-muted-foreground">Last updated: May 4, 2026</p>
+          <p className="text-sm text-muted-foreground">Local demonstration. Use synthetic data only. Hosted operators must provide their own policies and contact details.</p>
         </header>
 
         <section className="space-y-3">
@@ -99,7 +99,7 @@ export default function TermsOfUsePage() {
           <ul className="list-disc space-y-2 pl-6 leading-7 text-muted-foreground">
             <li>Attempt to access data or accounts without permission</li>
             <li>Interfere with the security or performance of the application</li>
-            <li>Reverse engineer, copy, or misuse the application</li>
+            <li>Misuse a hosted instance or access its data without permission</li>
             <li>Submit spam, malicious code, or unlawful content</li>
             <li>Use AE Assist in a way that violates applicable laws or regulations</li>
           </ul>
@@ -119,10 +119,10 @@ export default function TermsOfUsePage() {
         <section className="space-y-3">
           <h2 className="text-xl font-semibold text-foreground">9. Intellectual Property</h2>
           <p className="leading-7 text-muted-foreground">
-            AE Assist, including its design, code, branding, features, and content, belongs to [Your Company/Organisation Name] or its licensors.
+            AE Assist source code is available under the MIT License included in the repository.
           </p>
           <p className="leading-7 text-muted-foreground">
-            Users may not copy, modify, distribute, or reuse any part of the application without permission.
+            You may use, copy, modify, and distribute the source under that license. Reports and personal information submitted to an instance are separate from the source code.
           </p>
         </section>
 
@@ -158,7 +158,7 @@ export default function TermsOfUsePage() {
 
         <section className="space-y-3">
           <h2 className="text-xl font-semibold text-foreground">13. Governing Law</h2>
-          <p className="leading-7 text-muted-foreground">These Terms are governed by the laws of [Insert Jurisdiction].</p>
+          <p className="leading-7 text-muted-foreground">Operators of a hosted instance must provide terms and contact details appropriate to their deployment.</p>
         </section>
 
         <section className="space-y-3">

@@ -59,46 +59,68 @@ Backend routes delegate to controllers, controllers delegate business behavior t
 
 ## Prerequisites
 
-- Node.js 20+
+- Git
+- Node.js 22.12+ (Node 22 LTS recommended; `nvm use` reads `.nvmrc`)
 - npm 10+
-- MongoDB running locally, or a MongoDB connection string
+- MongoDB 7+ running locally, or a MongoDB connection string
+
+Alternatively, use Docker Compose to run the complete application and database; see [Docker setup](docs/DOCKER_DEPLOYMENT.md).
 
 ## Local Setup
 
-1. Install dependencies:
+```bash
+git clone https://github.com/gautamibhat/adverse-event-intake-system.git
+cd adverse-event-intake-system
+npm ci
+npm run setup
+```
+
+`setup` creates `backend/.env` for Node development and `.env` for Docker Compose with independently generated authentication secrets. It keeps existing files unchanged. Never commit these files. If configuring manually, copy the corresponding `.env.example` and replace `AUTH_SECRET` with a random value of at least 32 characters.
+
+1. Start MongoDB. The default URI is `mongodb://127.0.0.1:27017/ae-assist`. To use another database, edit `MONGO_URI` in `backend/.env`. With Docker available, a development database can be started using:
 
    ```bash
-   npm install
+   docker run --name ae-assist-dev-mongo -d -p 127.0.0.1:27017:27017 -v ae-assist-dev-mongo:/data/db mongo:7
    ```
 
-2. Create the backend environment file:
+   On subsequent runs, use `docker start ae-assist-dev-mongo`. Use an empty database for initial setup. No database dump or real reports are included.
+
+2. Set `SEED_ADMIN_EMAIL`, `SEED_ADMIN_NAME`, and `SEED_ADMIN_PASSWORD` in `backend/.env`. Choose a unique temporary password of at least 10 characters with uppercase, lowercase, and number characters.
+
+3. Create the initial admin:
 
    ```bash
-   cp backend/.env.example backend/.env
+   npm run seed:admin
    ```
 
-3. Generate a strong local `AUTH_SECRET`:
-
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
-   ```
-
-4. Put the generated value in `backend/.env`. Do not commit `backend/.env`.
-
-5. Start the backend and frontend together:
+4. Start both services:
 
    ```bash
    npm run dev
    ```
 
-6. Open the application:
+5. Open **http://localhost:5173**, select the admin login, sign in with your chosen credentials, and change the temporary password when prompted. Create reviewer accounts from the admin workspace. The public reporting flow works without an account.
 
-   - Frontend: `http://localhost:5173`
-   - Backend health check: `http://localhost:4000/health`
+Backend health: **http://localhost:4000/health**. Optional external lookups require internet access; an openFDA key is optional. No third-party account is required for basic local use. Use synthetic data when evaluating this demonstration application.
 
-`backend/.env` is ignored by git and should contain local secrets only. `backend/.env.example` contains placeholders and non-secret sample values. Docker builds also exclude `.env` files through `.dockerignore`.
+The frontend defaults to the local API, so no frontend environment file is required. For a different API host, copy `frontend/.env.example` to `frontend/.env`, edit `VITE_API_URL`, and restart Vite. Values prefixed with `VITE_` are public browser configuration; never put secrets in them. When changing frontend ports, update `CLIENT_ORIGINS` in `backend/.env`.
 
-Do not add real secrets, passwords, default credentials, reset passwords, or temporary bootstrap passwords to source code, README examples, Docker files, or committed environment files. Store them only in `backend/.env` for local development or in a deployment secret manager.
+### Build and serve from one process
+
+```bash
+npm run build
+npm start
+```
+
+The build writes the frontend to `backend/public`, which Express serves at **http://localhost:4000**. Set `CLIENT_URL` and `CLIENT_ORIGINS` to `http://localhost:4000` in `backend/.env` for this mode. MongoDB must still be running. Rebuild after frontend changes. Generated assets are excluded from Git.
+
+### Troubleshooting
+
+- `AUTH_SECRET` missing or placeholder: run `npm run setup` for a new checkout; for existing `.env` files, generate a secret with `node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"` and set it locally.
+- MongoDB connection refused: start MongoDB and check `MONGO_URI`. Avoid using a production database for development or tests.
+- Port already in use: stop the conflicting process, or change `PORT`, frontend API configuration, and CORS origins together. Vite uses port 5173 and fails clearly if it is occupied.
+- Login fails: bootstrap the admin in the same database used by the API. There are no built-in passwords. Use the reset command below if needed.
+- Docker setup uses root `.env`; native Node development uses `backend/.env`. These are separate configurations.
 
 ## Application Roles
 
@@ -128,7 +150,7 @@ Then run:
 npm run seed:admin
 ```
 
-The script creates an active admin user and stores a password hash. If a user with `SEED_ADMIN_EMAIL` already exists, the script skips creation.
+The script creates an active admin user and stores a password hash and requires a password change on first login. If a user with `SEED_ADMIN_EMAIL` already exists, the script skips creation.
 
 After the first admin exists, create reviewer and admin users from the protected admin module. Admin-created users receive temporary passwords and must change them on first login. Temporary and new passwords must be at least 10 characters and include uppercase, lowercase, and number characters.
 
@@ -223,7 +245,21 @@ Run backend tests with:
 npm test -w backend
 ```
 
-The root `lint` script is currently a placeholder.
+Run all release checks with `npm run check` (backend tests and frontend production build). Tests generate their own authentication secret and do not require your local `.env`. The MongoDB session integration test runs only when `TEST_MONGO_URI` points to a disposable database:
+
+```bash
+TEST_MONGO_URI=mongodb://127.0.0.1:27017/ae-assist-test npm test
+```
+
+GitHub Actions runs tests with MongoDB and builds both the frontend and Docker image.
+
+## Optional Demo Data
+
+`npm run seed:mock -w backend` **drops the configured database** and replaces it with synthetic reports and demo users. It requires `MOCK_RESET_CONFIRM=true`, a locally supplied `MOCK_USER_PASSWORD` meeting the password policy, and a non-production environment. Use a separate disposable `MONGO_URI`, never an existing working database. Seeded draft tokens are generated randomly unless explicitly supplied. This is separate from the safe one-time admin bootstrap.
+
+## License
+
+[MIT](LICENSE).
 
 ## Docker Deployment
 

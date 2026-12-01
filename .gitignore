@@ -13,3 +13,11 @@ uploads
 backend/uploads
 *.log
 .DS_Store
+
+# Generated frontend served by Express
+backend/public/
+# Local databases and deployment output
+.data/
+production.yml
+*.pem
+*.key

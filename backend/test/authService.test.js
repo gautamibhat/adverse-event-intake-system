@@ -250,3 +250,19 @@ test('revokeAllUserRefreshTokens revokes every active token for that user', asyn
     /Refresh token is invalid or has been revoked/
   );
 });
+
+
+test('refresh tokens from an older session cannot restore access', async () => {
+  installAuthTestDependencies();
+  const stale = await createRefreshToken({ ...USER, authSessionVersion: 3 }, 60);
+  await assert.rejects(() => verifyRefreshToken(stale), /Session replaced/);
+  await assert.rejects(() => rotateRefreshToken(stale), /Session replaced/);
+});
+
+test('malformed token signatures and extra segments return authentication failures', async () => {
+  installAuthTestDependencies();
+  const token = createAccessToken(USER, 60);
+  await assert.rejects(() => verifyAccessToken(`${token}.extra`), { statusCode: 401 });
+  const [payload, signature] = token.split('.');
+  await assert.rejects(() => verifyAccessToken(`${payload}.${'é'.repeat(signature.length)}`), { statusCode: 401 });
+});

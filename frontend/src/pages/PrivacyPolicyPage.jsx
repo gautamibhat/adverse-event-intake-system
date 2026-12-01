@@ -4,7 +4,7 @@ export default function PrivacyPolicyPage() {
       <article className="space-y-8 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
         <header className="space-y-2">
           <h1 className="text-3xl font-bold tracking-tight text-foreground">Privacy Policy</h1>
-          <p className="text-sm text-muted-foreground">Last updated: May 4, 2026</p>
+          <p className="text-sm text-muted-foreground">Local demonstration. Use synthetic data only. Hosted operators must provide their own policies and contact details.</p>
         </header>
 
         <section className="space-y-3">

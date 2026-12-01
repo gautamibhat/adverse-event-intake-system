@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 
 import { connectToDatabase, setupMongoEvents } from '../src/config/db.js';
 import { env } from '../src/config/env.js';
+import { validatePasswordStrength } from '../src/services/userService.js';
 import { ROLES } from '../src/constants/auth.js';
 
 import {
@@ -37,7 +38,7 @@ import { getSystemSettings } from '../src/services/systemSettingsService.js';
  * MOCK_RESET_CONFIRM=true npm run seed:mock
  *
  * Optional:
- * MOCK_RESET_CONFIRM=true MOCK_CASE_COUNT=150 MOCK_USER_PASSWORD=TestPass123 npm run seed:mock
+ * MOCK_RESET_CONFIRM=true MOCK_CASE_COUNT=150 MOCK_USER_PASSWORD=<local-password> npm run seed:mock
  */
 
 const MOCK_CASE_COUNT = Math.max(
@@ -45,8 +46,8 @@ const MOCK_CASE_COUNT = Math.max(
   100
 );
 
-const MOCK_USER_PASSWORD = process.env.MOCK_USER_PASSWORD || 'MockPass123';
-const MOCK_DRAFT_TOKEN = process.env.MOCK_DRAFT_TOKEN || 'mock-draft-token';
+const MOCK_USER_PASSWORD = process.env.MOCK_USER_PASSWORD || '';
+const MOCK_DRAFT_TOKEN = process.env.MOCK_DRAFT_TOKEN || crypto.randomBytes(24).toString('base64url');
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -79,6 +80,10 @@ function makeDraftTokenHash(token) {
 }
 
 function assertSafeReset() {
+  if (!MOCK_USER_PASSWORD) {
+    throw new Error('Set MOCK_USER_PASSWORD to a local password before resetting demo data.');
+  }
+  validatePasswordStrength(MOCK_USER_PASSWORD);
   if (env.nodeEnv === 'production') {
     throw new Error('Refusing to wipe data because NODE_ENV=production.');
   }
@@ -928,7 +933,7 @@ function printSummary({ users, cases, followUps }) {
 
   console.log('\nLogin accounts:');
   users.forEach((user) => {
-    console.log(`  - ${user.role}: ${user.email} / ${MOCK_USER_PASSWORD}`);
+    console.log(`  - ${user.role}: ${user.email}`);
   });
 
   console.log(`\nDraft retrieve token for seeded drafts: ${MOCK_DRAFT_TOKEN}`);

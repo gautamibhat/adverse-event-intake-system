@@ -211,6 +211,9 @@ export async function parseMultipartRequest(req) {
           buffer: content
         });
       } else if (fieldName) {
+        if (['__proto__', 'constructor', 'prototype'].includes(fieldName)) {
+          throw new AppError('Invalid upload field name', 400);
+        }
         fields[fieldName] = content.toString('utf8');
       }
     }

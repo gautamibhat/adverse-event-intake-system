@@ -154,6 +154,7 @@ export async function updateUser(userId, payload, actor = null) {
     const settings = await getSystemSettings();
     validatePasswordStrength(payload.password, settings.passwordPolicy);
     user.setPassword(payload.password);
+    user.authSessionVersion += 1;
     user.mustChangePassword = payload.mustChangePassword ?? true;
   }
 
@@ -236,8 +237,11 @@ export async function seedDevelopmentUsers() {
   }
 }
 
-function validatePasswordStrength(password, policy = null) {
-  const value = String(password || '');
+export function validatePasswordStrength(password, policy = null) {
+  if (typeof password !== 'string' || password.length > 1024) {
+    throw new AppError('Password must be a string of at most 1024 characters', 400);
+  }
+  const value = password;
   const effectivePolicy = policy ?? {
     minimumLength: DEFAULT_SYSTEM_SETTINGS.minimumPasswordLength,
     requiresUppercase: DEFAULT_SYSTEM_SETTINGS.passwordRequireUppercase,
@@ -277,6 +281,9 @@ function validatePasswordStrength(password, policy = null) {
 }
 
 export async function changeOwnPassword(userId, currentPassword, newPassword) {
+  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
+    throw new AppError('Current and new passwords are required', 400);
+  }
   const user = await User.findById(userId);
 
   if (!user || !user.active) {
@@ -294,6 +301,7 @@ export async function changeOwnPassword(userId, currentPassword, newPassword) {
   const settings = await getSystemSettings();
   validatePasswordStrength(newPassword, settings.passwordPolicy);
   user.setPassword(newPassword);
+  user.authSessionVersion += 1;
   user.mustChangePassword = false;
 
   await user.save();

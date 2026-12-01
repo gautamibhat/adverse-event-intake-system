@@ -131,13 +131,9 @@ export async function changePassword(req, res, next) {
     );
     const settings = await getSystemSettings();
     const accessToken = createAccessToken(user, settings.session.accessTokenTtlSeconds);
-    const existingRefreshToken = req.cookies?.[env.refreshTokenCookieName];
+    await revokeAllUserRefreshTokens(user.id);
     const refreshTokenTtlSeconds = settings.session.refreshTokenTtlSeconds;
     const refreshToken = await createRefreshToken(user, refreshTokenTtlSeconds);
-
-    if (existingRefreshToken) {
-      await revokeRefreshToken(existingRefreshToken);
-    }
 
     res.cookie(
       env.refreshTokenCookieName,

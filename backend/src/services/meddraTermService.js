@@ -22,6 +22,7 @@ const LOOKUP_TYPES = {
 };
 
 const cache = new Map();
+const MAX_CACHE_ENTRIES = 500;
 
 function normalizeQuery(query) {
   return String(query || '').trim();
@@ -89,6 +90,9 @@ function getCachedResult(cacheKey) {
 }
 
 function setCachedResult(cacheKey, value) {
+  if (!cache.has(cacheKey) && cache.size >= MAX_CACHE_ENTRIES) {
+    cache.delete(cache.keys().next().value);
+  }
   cache.set(cacheKey, {
     cachedAt: Date.now(),
     value

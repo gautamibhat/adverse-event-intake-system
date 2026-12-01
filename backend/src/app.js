@@ -35,7 +35,13 @@ app.use(helmet());
 app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json({ limit: env.jsonBodyLimit }));
 app.use(cookieParser());
-app.use(morgan('dev'));
+// Do not log query strings: attachment requests can contain draft tokens.
+morgan.token('safe-path', (req) => req.path);
+app.use(morgan(':method :safe-path :status :response-time ms'));
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'ae-assist-backend' });

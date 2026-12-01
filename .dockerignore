@@ -22,3 +22,10 @@ backend/uploads
 *.log
 
 docker-compose*.yml
+
+# Always use frontend assets built inside the image.
+backend/public
+.data
+production.yml
+*.pem
+*.key

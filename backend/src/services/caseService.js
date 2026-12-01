@@ -89,6 +89,8 @@ function removeInternalFields(value) {
   delete value.caseId;
   delete value.draftTokenHash;
   delete value.draftTokenCreatedAt;
+  delete value.storageKey;
+  delete value.storageUri;
 
   Object.values(value).forEach((item) => removeInternalFields(item));
 }
@@ -96,7 +98,7 @@ function removeInternalFields(value) {
 export async function getDraftCaseWithToken(caseId = '', draftToken = '') {
   const settings = await getSystemSettings();
 
-  if (!caseId || (settings.draft.tokenRequired && !draftToken)) {
+  if (typeof caseId !== 'string' || typeof draftToken !== 'string' || !caseId || (settings.draft.tokenRequired && !draftToken)) {
     throw new AppError('Case ID and draft token are required', 400);
   }
 

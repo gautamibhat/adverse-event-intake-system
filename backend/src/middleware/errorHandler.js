@@ -5,7 +5,7 @@ export function notFoundHandler(req, res) {
 }
 
 export function errorHandler(err, req, res, _next) {
-  const status = err.statusCode || 500;
+  const status = err.statusCode || err.status || (err.name === 'ValidationError' || err.name === 'CastError' ? 400 : 500);
   const message = status === 500 && env.nodeEnv === 'production'
     ? 'Internal server error'
     : err.message || 'Internal server error';

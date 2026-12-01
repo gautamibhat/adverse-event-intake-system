@@ -43,7 +43,7 @@ function createToken(user, type, ttlSeconds) {
     exp: now + ttlSeconds
   };
 
-  if (type === 'access') {
+  if (type === 'access' || type === 'refresh') {
     const sv = Number(user.authSessionVersion ?? 0);
     payload.sv = Number.isFinite(sv) && sv >= 0 ? sv : 0;
   }
@@ -54,9 +54,10 @@ function createToken(user, type, ttlSeconds) {
 }
 
 function verifyToken(token, expectedType) {
-  const [encodedPayload, signature] = String(token || '').split('.');
+  const parts = String(token || '').split('.');
+  const [encodedPayload, signature] = parts;
 
-  if (!encodedPayload || !signature) {
+  if (parts.length !== 2 || !encodedPayload || !/^[A-Za-z0-9_-]+$/.test(signature || '')) {
     throw new AppError('Invalid authentication token', 401);
   }
 
@@ -79,7 +80,7 @@ function verifyToken(token, expectedType) {
   }
   const now = Math.floor(nowProvider() / 1000);
 
-  if (payload.type !== expectedType || payload.v !== TOKEN_VERSION) {
+  if (!payload || payload.type !== expectedType || payload.v !== TOKEN_VERSION) {
     throw new AppError('Invalid authentication token', 401);
   }
 
@@ -104,6 +105,9 @@ function assertRefreshPayload(payload) {
 }
 
 export async function authenticateCredentials(email, password) {
+  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password || password.length > 1024) {
+    throw new AppError('Invalid email or password', 401);
+  }
   const user = await findUserByEmail(email);
 
   if (!user || !user.active || !user.verifyPassword(password)) {
@@ -132,19 +136,17 @@ export async function createRefreshToken(user, ttlSeconds = env.refreshTokenTtlS
   return refreshToken;
 }
 
+function assertSessionVersion(payload, user) {
+  if (payload.sv === undefined || payload.sv === null || Number(payload.sv) !== Number(user.authSessionVersion ?? 0)) {
+    throw new AppError('Session replaced. Please log in again.', 401);
+  }
+}
+
 export async function verifyAccessToken(token) {
   const payload = verifyToken(token, 'access');
 
-  // Reject legacy access tokens without sv (strict session); forces re-login once after deploy.
-  if (payload.sv === undefined || payload.sv === null) {
-    throw new AppError('Session replaced. Please log in again.', 401);
-  }
-
   const user = await activeUserLookup(payload.sub);
-
-  if (Number(payload.sv) !== Number(user.authSessionVersion ?? 0)) {
-    throw new AppError('Session replaced. Please log in again.', 401);
-  }
+  assertSessionVersion(payload, user);
 
   return user;
 }
@@ -163,7 +165,9 @@ export async function verifyRefreshToken(token) {
     throw new AppError('Refresh token expired', 401);
   }
 
-  return activeUserLookup(payload.sub);
+  const user = await activeUserLookup(payload.sub);
+  assertSessionVersion(payload, user);
+  return user;
 }
 
 export async function rotateRefreshToken(token, ttlSeconds = env.refreshTokenTtlSeconds) {
@@ -181,6 +185,7 @@ export async function rotateRefreshToken(token, ttlSeconds = env.refreshTokenTtl
   }
 
   const user = await activeUserLookup(payload.sub);
+  assertSessionVersion(payload, user);
   const refreshToken = await createRefreshToken(user, ttlSeconds);
   storedToken.revokedAt = new Date(nowProvider());
   await storedToken.save();

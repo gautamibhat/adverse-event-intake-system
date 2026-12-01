@@ -97,7 +97,6 @@ export async function listReviewerCases({
   }
 
   if (quickFilter === 'minimum_valid') {
-    console.log('Filtering for minimum valid cases');
     query.readinessStatus = CASE_STATUS_MAP.MINIMUM_VALID;
   }
 
